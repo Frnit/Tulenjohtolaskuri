@@ -56,6 +56,10 @@ test('@target ACC-SENSOR-DIAGNOSTICS-001 camera diagnostics show browser-reporte
   await expect(page.locator('#cameraFrameRate')).toHaveText('30 fps');
   await expect(page.locator('#cameraDiagnosticsModal')).toBeVisible();
   await expect(page.locator('#btnCloseCameraDiagnostics')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#btnRefreshCameraDiagnostics')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#btnCloseCameraDiagnostics')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('#cameraDiagnosticsModal')).toBeHidden();
   await expect(page.locator('#btnCameraDiagnostics')).toBeFocused();

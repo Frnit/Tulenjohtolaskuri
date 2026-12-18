@@ -10,11 +10,16 @@
         const listeners = new Set();
         const supported = Boolean(environment.navigator && environment.navigator.mediaDevices && environment.navigator.mediaDevices.getUserMedia);
         let stream = null;
+        let activeTrack = null;
+        let trackEndedHandler = null;
+        let permissionStatus = null;
+        let permissionChangeHandler = null;
         let startToken = 0;
         let state = {
             availability: supported ? (environment.isSecureContext === false ? 'insecure-context' : 'available') : 'unavailable',
             permission: supported ? 'unknown' : 'unsupported',
             status: 'idle',
+            connection: 'idle',
             value: null,
             diagnostics: {
                 resolution: {width: null, height: null},
@@ -54,14 +59,89 @@
             });
         }
 
+        function emptyDiagnostics() {
+            return {resolution: {width: null, height: null}, frameRate: null};
+        }
+
+        function detachTrack() {
+            if (!activeTrack || !trackEndedHandler) {
+                activeTrack = null;
+                trackEndedHandler = null;
+                return;
+            }
+            if (typeof activeTrack.removeEventListener === 'function') {
+                try { activeTrack.removeEventListener('ended', trackEndedHandler); } catch (_error) {}
+            }
+            activeTrack = null;
+            trackEndedHandler = null;
+        }
+
+        function detachPermissionStatus() {
+            if (!permissionStatus || !permissionChangeHandler) {
+                permissionStatus = null;
+                permissionChangeHandler = null;
+                return;
+            }
+            if (typeof permissionStatus.removeEventListener === 'function') {
+                try { permissionStatus.removeEventListener('change', permissionChangeHandler); } catch (_error) {}
+            } else if (permissionStatus.onchange === permissionChangeHandler) {
+                permissionStatus.onchange = null;
+            }
+            permissionStatus = null;
+            permissionChangeHandler = null;
+        }
+
+        function handleTrackEnded() {
+            if (!stream) return snapshot();
+            const endedStream = stream;
+            detachTrack();
+            release(endedStream);
+            stream = null;
+            if (video) {
+                try { video.srcObject = null; } catch (_error) {}
+            }
+            const error = createError('missing-sensor', 'ERR-CAMERA-ENDED-001');
+            const result = publish({permission: 'unknown', status: 'error', connection: 'ended', diagnostics: emptyDiagnostics(), error});
+            refreshPermissionState();
+            return result;
+        }
+
+        function refreshPermissionState() {
+            const permissions = environment.navigator && environment.navigator.permissions;
+            if (!permissions || typeof permissions.query !== 'function') return;
+            detachPermissionStatus();
+            Promise.resolve().then(() => permissions.query({name: 'camera'})).then(permissionRecord => {
+                if (!permissionRecord) return;
+                const nextPermission = permissionRecord.state;
+                if (nextPermission === 'granted' || nextPermission === 'denied') publish({permission: nextPermission});
+                permissionStatus = permissionRecord;
+                permissionChangeHandler = () => {
+                    const changedPermission = permissionRecord.state;
+                    publish({permission: changedPermission === 'granted' || changedPermission === 'denied' ? changedPermission : 'unknown'});
+                };
+                if (typeof permissionStatus.addEventListener === 'function') permissionStatus.addEventListener('change', permissionChangeHandler);
+                else permissionStatus.onchange = permissionChangeHandler;
+            }).catch(() => {});
+        }
+
+        function attachTrack(mediaStream) {
+            const tracks = mediaStream && typeof mediaStream.getVideoTracks === 'function'
+                ? mediaStream.getVideoTracks() || []
+                : [];
+            activeTrack = tracks[0] || null;
+            if (!activeTrack || typeof activeTrack.addEventListener !== 'function') return;
+            trackEndedHandler = () => handleTrackEnded();
+            try { activeTrack.addEventListener('ended', trackEndedHandler); } catch (_error) {}
+        }
+
         function finitePositive(value) {
             return Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
         }
 
         function readDiagnostics() {
-            const track = stream && typeof stream.getVideoTracks === 'function'
+            const track = activeTrack || (stream && typeof stream.getVideoTracks === 'function'
                 ? stream.getVideoTracks()[0]
-                : null;
+                : null);
             let settings = {};
             if (track && typeof track.getSettings === 'function') {
                 try { settings = track.getSettings() || {}; } catch (_error) {}
@@ -75,22 +155,26 @@
         }
 
         function refreshDiagnostics() {
-            return publish({diagnostics: stream ? readDiagnostics() : {
-                resolution: {width: null, height: null},
-                frameRate: null
-            }});
+            if (activeTrack && activeTrack.readyState === 'ended') return handleTrackEnded();
+            return publish({diagnostics: stream ? readDiagnostics() : emptyDiagnostics()});
         }
 
         async function start() {
-            if (stream) return {ok: true, state: snapshot()};
+            if (stream && state.connection === 'active') return {ok: true, state: snapshot()};
+            if (stream) {
+                detachTrack();
+                detachPermissionStatus();
+                release(stream);
+                stream = null;
+            }
             if (state.status === 'starting') return {ok: true, state: snapshot()};
             if (state.availability !== 'available') {
                 const error = createError('missing-sensor', 'ERR-CAMERA-UNAVAILABLE-001');
-                return {ok: false, error, state: publish({status: 'error', error})};
+                return {ok: false, error, state: publish({status: 'error', connection: 'unavailable', diagnostics: emptyDiagnostics(), error})};
             }
 
             const token = ++startToken;
-            publish({status: 'starting', error: null});
+            publish({status: 'starting', connection: 'starting', diagnostics: emptyDiagnostics(), error: null});
             try {
                 const acquired = await environment.navigator.mediaDevices.getUserMedia(
                     settings.constraints || {video: {facingMode: 'environment'}}
@@ -100,12 +184,16 @@
                     return {ok: false, state: snapshot()};
                 }
                 stream = acquired;
+                attachTrack(stream);
                 if (video) video.srcObject = stream;
-                return {
+                const result = {
                     ok: true,
-                    state: publish({permission: 'granted', status: 'active', diagnostics: readDiagnostics(), observedAt: new Date().toISOString(), error: null})
+                    state: publish({permission: 'granted', status: 'active', connection: 'active', diagnostics: readDiagnostics(), observedAt: new Date().toISOString(), error: null})
                 };
+                refreshPermissionState();
+                return result;
             } catch (cause) {
+                detachTrack();
                 release(stream);
                 stream = null;
                 if (video) {
@@ -113,18 +201,20 @@
                 }
                 const denied = cause && (cause.name === 'NotAllowedError' || cause.name === 'SecurityError');
                 const error = createError(denied ? 'permission-denied' : 'missing-sensor', denied ? 'ERR-CAMERA-DENIED-001' : 'ERR-CAMERA-START-001', cause);
-                return {ok: false, error, state: publish({permission: denied ? 'denied' : state.permission, status: 'error', diagnostics: {resolution: {width: null, height: null}, frameRate: null}, error})};
+                return {ok: false, error, state: publish({permission: denied ? 'denied' : state.permission, status: 'error', connection: 'unavailable', diagnostics: emptyDiagnostics(), error})};
             }
         }
 
         function stop() {
             startToken += 1;
+            detachTrack();
+            detachPermissionStatus();
             release(stream);
             stream = null;
             if (video) {
                 try { video.srcObject = null; } catch (_error) {}
             }
-            return {ok: true, state: publish({status: 'stopped', diagnostics: {resolution: {width: null, height: null}, frameRate: null}, observedAt: null})};
+            return {ok: true, state: publish({status: 'stopped', connection: 'released', diagnostics: emptyDiagnostics(), observedAt: null})};
         }
 
         async function freeze(frozen) {
