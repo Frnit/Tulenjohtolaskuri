@@ -56,7 +56,8 @@ test('@target ACC-AR-RESPONSIVE-001 keeps controls reachable without horizontal 
   const viewports = [
     {width: 360, height: 800},
     {width: 390, height: 844},
-    {width: 844, height: 390}
+    {width: 844, height: 390},
+    {width: 800, height: 360}
   ];
 
   for (const viewport of viewports) {
