@@ -15,9 +15,12 @@
         #uiLayer { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); overflow: hidden; }
         
         /* HUD Top: Sensors */
-        .hud-top { background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent); padding: 10px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: auto; }
+        .hud-top { background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent); padding: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "back sensor" "start start"; gap: 4px 8px; align-items: start; pointer-events: auto; }
+        .hud-top > div:first-child { grid-area: back; }
         .sensor-data { font-size: 0.9rem; font-weight: bold; text-shadow: 0 1px 2px #000; }
+        .hud-top .sensor-data { grid-area: sensor; min-width: 0; }
         .sensor-val { color: #fff; }
+        .sensor-start-btn { grid-area: start; justify-self: start; min-height: 36px; margin-top: 1px; }
         
         /* Controls Top */
         select, button { background: rgba(0,20,0,0.8); color: #0f0; border: 1px solid #0f0; padding: 8px; border-radius: 4px; font-family: inherit; font-weight: bold; }
@@ -78,7 +81,8 @@
         .hidden { display: none; }
         @media (max-height: 520px) {
             .controls { max-height: 42vh; }
-            .hud-top { padding: 6px 10px; }
+            .hud-top { padding: 6px 10px; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "back start sensor"; align-items: start; }
+            .sensor-start-btn { margin-top: 0; }
             .sensor-data { font-size: 0.78rem; }
             .result-display { padding: 0; }
             .dist-val { font-size: 2.4rem; }
@@ -100,6 +104,7 @@
             <div style="font-size:0.7rem; color:#aaa;" id="hudGps">GPS: ODOTTAA...</div>
             <div style="font-size:0.7rem; color:#aaa;" id="fovDisplay">FOV: --°</div>
         </div>
+        <button class="act-btn sensor-start-btn" id="btnSensors" onclick="startArSensors(true)">KÄYNNISTÄ SENSORIT</button>
     </div>
 
     <div class="hud-center">
@@ -142,7 +147,6 @@
         <div id="orientationStatus" class="orientation-status" role="status">KIERTO 0° · KORO 0°</div>
         
         <div class="action-row">
-            <button class="act-btn" id="btnSensors" onclick="startArSensors(true)">KÄYNNISTÄ SENSORIT</button>
             <button class="act-btn" id="btnFreeze" onclick="toggleFreeze()">❄️ JÄÄDYTÄ</button>
         </div>
         <button class="act-btn" id="btnCameraDiagnostics" type="button" aria-haspopup="dialog" onclick="openCameraDiagnostics()">Tarkista kamera</button>
@@ -206,7 +210,9 @@
     });
     pwaClient.register();
     let targetSize = 2.3; 
-    let fovDeg = Number(appState.settings.arFov) || 70.0;
+    const hasStoredFov = Number.isFinite(Number(appState.settings.arFov)) && Number(appState.settings.arFov) > 0;
+    let fovDeg = hasStoredFov ? Number(appState.settings.arFov) : 70.0;
+    let fovSource = hasStoredFov ? 'saved' : 'default';
     let isFrozen = false;
     let currentDist = 0;
     let frameRotationDegrees = 0;
@@ -545,11 +551,12 @@
         }
         appState.settings = nextSettings;
         fovDeg = newFov;
+        fovSource = 'saved';
         updateFovDisplay();
         document.getElementById('calibModal').style.display='none';
         calculate();
     }
-    function updateFovDisplay() { document.getElementById('fovDisplay').innerText = "FOV: " + fovDeg.toFixed(1) + "°"; }
+    function updateFovDisplay() { document.getElementById('fovDisplay').innerText = `FOV: ${fovSource === 'saved' ? 'TALLENNETTU' : 'OLETUS'} ${fovDeg.toFixed(1)}°`; }
 
 </script>
 </body>

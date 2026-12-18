@@ -65,11 +65,26 @@ test('@target ACC-AR-RESPONSIVE-001 keeps controls reachable without horizontal 
     const initialMetrics = await page.evaluate(() => {
       const rect = element => {
         const box = document.querySelector(element).getBoundingClientRect();
-        return {top: box.top, bottom: box.bottom};
+        return {left: box.left, right: box.right, top: box.top, bottom: box.bottom};
       };
-      return {notice: rect('#arNoticePanel'), bracket: rect('#bracketBox')};
+      return {
+        notice: rect('#arNoticePanel'),
+        bracket: rect('#bracketBox'),
+        sensorStart: rect('#btnSensors'),
+        fov: rect('#fovDisplay'),
+        fovText: document.querySelector('#fovDisplay').textContent
+      };
     });
     expect(initialMetrics.notice.top, JSON.stringify(initialMetrics)).toBeGreaterThanOrEqual(initialMetrics.bracket.bottom);
+    expect(initialMetrics.sensorStart.left, JSON.stringify(initialMetrics)).toBeGreaterThanOrEqual(0);
+    expect(initialMetrics.sensorStart.right, JSON.stringify(initialMetrics)).toBeLessThanOrEqual(viewport.width);
+    expect(initialMetrics.sensorStart.top, JSON.stringify(initialMetrics)).toBeGreaterThanOrEqual(0);
+    expect(initialMetrics.sensorStart.bottom, JSON.stringify(initialMetrics)).toBeLessThanOrEqual(viewport.height);
+    expect(initialMetrics.fov.left, JSON.stringify(initialMetrics)).toBeGreaterThanOrEqual(0);
+    expect(initialMetrics.fov.right, JSON.stringify(initialMetrics)).toBeLessThanOrEqual(viewport.width);
+    expect(initialMetrics.fovText).toMatch(/FOV: OLETUS 70\.0°/);
+    await expect(page.locator('#btnSensors')).toHaveText(/KÄYNNISTÄ SENSORIT|SENSORIT KÄYTÖSSÄ/);
+    await page.screenshot({path: `test-results/ar-initial-${viewport.width}x${viewport.height}.png`});
     const cameraButton = page.locator('#btnCameraDiagnostics');
     await cameraButton.scrollIntoViewIfNeeded();
     await page.screenshot({path: `test-results/ar-${viewport.width}x${viewport.height}.png`});
@@ -98,4 +113,24 @@ test('@target ACC-AR-RESPONSIVE-001 keeps controls reachable without horizontal 
     expect(metrics.cameraButton.top, JSON.stringify(metrics)).toBeGreaterThanOrEqual(0);
     expect(metrics.cameraButton.bottom, JSON.stringify(metrics)).toBeLessThanOrEqual(viewport.height);
   }
+});
+
+test('@target ACC-AR-FOV-SOURCE-001 labels default and saved FOV sources without changing the main field', async ({ page }) => {
+  await page.goto('/ar.html');
+  await expect(page.locator('#fovDisplay')).toHaveText('FOV: OLETUS 70.0°');
+
+  await page.getByRole('button', {name: '⚙'}).click();
+  await page.locator('#calibModal').getByRole('button', {name: 'TALLENNA'}).click();
+  await expect(page.locator('#fovDisplay')).toHaveText(/FOV: TALLENNETTU \d+\.\d+°/);
+
+  await page.goto('/index.html');
+  await expect(page.locator('#fov')).toHaveAttribute('aria-describedby', 'fovSourceHint');
+  await expect(page.locator('#fovSourceHint')).toHaveText('Syötä käsin tai lataa profiilista. AR-kalibrointi ei siirry tähän automaattisesti.');
+});
+
+test('@target ACC-LOCATION-FORMAT-001 explains that MGRS is manual while GPS remains WGS84-only', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#positionHint')).toContainText('Harmaa muoto-ohje');
+  await page.locator('.position-format label').filter({hasText: 'MGRS'}).click();
+  await expect(page.locator('#positionHint')).toHaveText('MGRS syötetään käsin. GPS päivittää vain WGS84-kenttiä.');
 });
