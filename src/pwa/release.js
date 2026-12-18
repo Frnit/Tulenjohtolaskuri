@@ -22,16 +22,16 @@
         './src/domain/coordinates.js',
         './src/ui/safe-dom.js'
     ]);
-    const swBuildId = '0.3.2-build.1';
+    const swBuildId = '0.3.3-build.1';
     const release = Object.freeze({
-        releaseVersion: '0.3.2',
-        commitSha: 'f43800d9bab7a3e69261708eef973c51925b8094',
-        appVersion: '0.3.2',
+        releaseVersion: '0.3.3',
+        commitSha: '9ca963385ac2ff65f0c08ab50f430a82bec6856a',
+        appVersion: '0.3.3',
         swBuildId,
         cacheName: `tjl-core-${swBuildId}`,
         assetManifestVersion: '3',
         storageSchemaVersion: 1,
-        rollbackTarget: '82b6938d8fcf44b6f0808fd6b93c9603fa84d0cd',
+        rollbackTarget: 'f43800d9bab7a3e69261708eef973c51925b8094',
         assets
     });
 
