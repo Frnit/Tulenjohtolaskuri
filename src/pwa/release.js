@@ -25,7 +25,7 @@
     const swBuildId = '0.3.3-build.1';
     const release = Object.freeze({
         releaseVersion: '0.3.3',
-        commitSha: '9ca963385ac2ff65f0c08ab50f430a82bec6856a',
+        commitSha: '3628315b5a4d20201df765bc24e1f3c2f74f3820',
         appVersion: '0.3.3',
         swBuildId,
         cacheName: `tjl-core-${swBuildId}`,
