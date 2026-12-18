@@ -331,6 +331,12 @@
         const diagnostics = state && state.diagnostics;
         const resolution = diagnostics && diagnostics.resolution;
         const hasResolution = resolution && Number.isFinite(resolution.width) && Number.isFinite(resolution.height);
+        if (state.status !== 'active' && isFrozen) {
+            isFrozen = false;
+            const freezeButton = document.getElementById('btnFreeze');
+            freezeButton.classList.remove('active');
+            TJL.safeDom.setText(freezeButton, '❄️ JÄÄDYTÄ');
+        }
         TJL.safeDom.setText('cameraConnection', cameraConnectionLabel(state && state.connection));
         TJL.safeDom.setText('cameraPermission', cameraPermissionLabel(state && state.permission));
         TJL.safeDom.setText('cameraResolution', hasResolution ? `${resolution.width} × ${resolution.height} px` : 'Ei saatavilla');

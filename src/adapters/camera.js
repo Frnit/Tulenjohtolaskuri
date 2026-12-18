@@ -14,6 +14,7 @@
         let trackEndedHandler = null;
         let permissionStatus = null;
         let permissionChangeHandler = null;
+        let permissionQueryToken = 0;
         let startToken = 0;
         let state = {
             availability: supported ? (environment.isSecureContext === false ? 'insecure-context' : 'available') : 'unavailable',
@@ -93,6 +94,7 @@
 
         function handleTrackEnded() {
             if (!stream) return snapshot();
+            startToken += 1;
             const endedStream = stream;
             detachTrack();
             release(endedStream);
@@ -106,18 +108,33 @@
             return result;
         }
 
+        function handlePermissionChange(nextPermission) {
+            if (nextPermission === 'granted') return publish({permission: 'granted'});
+            if (nextPermission !== 'denied') return snapshot();
+            startToken += 1;
+            const revokedStream = stream;
+            detachTrack();
+            release(revokedStream);
+            stream = null;
+            if (video) {
+                try { video.srcObject = null; } catch (_error) {}
+            }
+            const error = createError('permission-denied', 'ERR-CAMERA-DENIED-001');
+            return publish({permission: 'denied', status: 'error', connection: 'ended', diagnostics: emptyDiagnostics(), observedAt: null, error});
+        }
+
         function refreshPermissionState() {
             const permissions = environment.navigator && environment.navigator.permissions;
             if (!permissions || typeof permissions.query !== 'function') return;
+            const queryToken = ++permissionQueryToken;
             detachPermissionStatus();
             Promise.resolve().then(() => permissions.query({name: 'camera'})).then(permissionRecord => {
-                if (!permissionRecord) return;
+                if (!permissionRecord || queryToken !== permissionQueryToken) return;
                 const nextPermission = permissionRecord.state;
-                if (nextPermission === 'granted' || nextPermission === 'denied') publish({permission: nextPermission});
+                handlePermissionChange(nextPermission);
                 permissionStatus = permissionRecord;
                 permissionChangeHandler = () => {
-                    const changedPermission = permissionRecord.state;
-                    publish({permission: changedPermission === 'granted' || changedPermission === 'denied' ? changedPermission : 'unknown'});
+                    handlePermissionChange(permissionRecord.state);
                 };
                 if (typeof permissionStatus.addEventListener === 'function') permissionStatus.addEventListener('change', permissionChangeHandler);
                 else permissionStatus.onchange = permissionChangeHandler;
@@ -207,6 +224,7 @@
 
         function stop() {
             startToken += 1;
+            permissionQueryToken += 1;
             detachTrack();
             detachPermissionStatus();
             release(stream);

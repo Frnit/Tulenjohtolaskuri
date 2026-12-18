@@ -145,9 +145,18 @@ test('ACC-SENSOR-LIFECYCLE-001 camera reflects permission changes after the stre
   await adapter.start();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(adapter.capability().permission, 'granted');
+  assert.equal(adapter.capability().status, 'active');
+  assert.deepEqual(JSON.parse(JSON.stringify(adapter.capability().diagnostics.resolution)), {width: 640, height: 480});
   permissionRecord.state = 'denied';
   permissionChanged();
   assert.equal(adapter.capability().permission, 'denied');
+  assert.equal(adapter.capability().status, 'error');
+  assert.equal(adapter.capability().connection, 'ended');
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(adapter.capability().diagnostics)),
+    {resolution: {width: null, height: null}, frameRate: null}
+  );
+  assert.equal(adapter.capability().value, null);
 });
 
 test('ACC-SENSOR-LIFECYCLE-001 camera releases an acquired stream when attachment fails', async () => {
