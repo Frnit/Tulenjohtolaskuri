@@ -62,10 +62,14 @@ test('@target ACC-AR-RESPONSIVE-001 keeps controls reachable without horizontal 
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     await page.goto('/ar.html');
+    await expect.poll(() => page.locator('#bracketBox').evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return box.width >= 300 && box.height >= 210;
+    })).toBe(true);
     const initialMetrics = await page.evaluate(() => {
       const rect = element => {
         const box = document.querySelector(element).getBoundingClientRect();
-        return {left: box.left, right: box.right, top: box.top, bottom: box.bottom};
+        return {left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height};
       };
       return {
         notice: rect('#arNoticePanel'),
@@ -75,7 +79,15 @@ test('@target ACC-AR-RESPONSIVE-001 keeps controls reachable without horizontal 
         fovText: document.querySelector('#fovDisplay').textContent
       };
     });
-    expect(initialMetrics.notice.top, JSON.stringify(initialMetrics)).toBeGreaterThanOrEqual(initialMetrics.bracket.bottom);
+    const separated = initialMetrics.notice.bottom <= initialMetrics.bracket.top
+      || initialMetrics.notice.top >= initialMetrics.bracket.bottom
+      || initialMetrics.notice.right <= initialMetrics.bracket.left
+      || initialMetrics.notice.left >= initialMetrics.bracket.right;
+    expect(separated, JSON.stringify(initialMetrics)).toBeTruthy();
+    expect(initialMetrics.bracket.width, JSON.stringify(initialMetrics)).toBeGreaterThanOrEqual(290);
+    expect(initialMetrics.bracket.height, JSON.stringify(initialMetrics)).toBeGreaterThanOrEqual(200);
+    expect(initialMetrics.bracket.top, JSON.stringify(initialMetrics)).toBeGreaterThanOrEqual(0);
+    expect(initialMetrics.bracket.bottom, JSON.stringify(initialMetrics)).toBeLessThanOrEqual(viewport.height);
     expect(initialMetrics.sensorStart.left, JSON.stringify(initialMetrics)).toBeGreaterThanOrEqual(0);
     expect(initialMetrics.sensorStart.right, JSON.stringify(initialMetrics)).toBeLessThanOrEqual(viewport.width);
     expect(initialMetrics.sensorStart.top, JSON.stringify(initialMetrics)).toBeGreaterThanOrEqual(0);
