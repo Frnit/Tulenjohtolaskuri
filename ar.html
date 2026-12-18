@@ -12,7 +12,7 @@
         video { width: 100%; height: 100%; object-fit: cover; opacity: 0.8; }
 
         /* HUD UI */
-        #uiLayer { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; }
+        #uiLayer { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); overflow: hidden; }
         
         /* HUD Top: Sensors */
         .hud-top { background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent); padding: 10px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: auto; }
@@ -24,7 +24,7 @@
         .back-btn { background: #c0392b; color: #fff; border: 1px solid #fff; }
 
         /* Bracketing Box */
-        .hud-center { flex: 1; position: relative; display: flex; justify-content: center; align-items: center; }
+        .hud-center { flex: 1; min-height: 0; position: relative; display: flex; justify-content: center; align-items: center; overflow: hidden; }
         #bracketBox {
             border: 2px solid #0f0; box-shadow: 0 0 10px rgba(0, 255, 0, 0.4);
             width: 50%; height: 50%; position: absolute;
@@ -32,8 +32,7 @@
         }
         #bracketBox::after { content: '+'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #0f0; font-size: 20px; }
         #bracketBox::before { 
-            content: attr(data-tgt); position: absolute; top: -20px; left: 0; width:100%; 
-            text-align:center; font-size: 0.8rem; text-shadow: 0 1px 2px #000; color: #fff; 
+            display: none;
         }
 
         /* Result Area */
@@ -50,7 +49,8 @@
         @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(0, 255, 0, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(0, 255, 0, 0); } 100% { box-shadow: 0 0 0 0 rgba(0, 255, 0, 0); } }
 
         /* Bottom Controls */
-        .controls { background: rgba(0,0,0,0.7); padding: 8px 15px; pointer-events: auto; border-top: 1px solid #0f0; }
+        .controls { background: rgba(0,0,0,0.7); padding: 8px 15px calc(8px + env(safe-area-inset-bottom)); pointer-events: auto; border-top: 1px solid #0f0; max-height: min(46vh, 480px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+        .controls select, .controls > div { min-width: 0; }
         input[type=range] { width: 100%; margin: 10px 0; accent-color: #0f0; }
         .action-row { display: flex; gap: 10px; justify-content: center; margin-top: 5px; }
         .act-btn { padding: 8px 15px; border-radius: 4px; border: 1px solid #555; background: #222; color: #ccc; cursor: pointer; }
@@ -69,13 +69,15 @@
         #cameraDiagnosticsModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 100; padding: 20px; box-sizing: border-box; pointer-events: auto; overflow-y: auto; }
         .modal-content { color: #fff; text-align: center; margin-top: 20%; font-family: sans-serif; }
         .modal-content input { padding: 10px; width: 80px; text-align: center; font-size: 1.2rem; margin: 10px; background: #333; color: #fff; border: 1px solid #555; }
-        .persistence-warning { position: fixed; top: 60px; left: 10px; right: 10px; z-index: 30; padding: 8px; border: 1px solid #f39c12; border-radius: 4px; background: rgba(58,43,18,0.95); color: #ffd27f; font: 0.75rem sans-serif; pointer-events: auto; }
-        .sensor-status { position: fixed; top: 105px; left: 10px; right: 10px; z-index: 30; padding: 8px; border: 1px solid #f39c12; border-radius: 4px; background: rgba(58,43,18,0.95); color: #ffd27f; font: 0.75rem sans-serif; pointer-events: auto; }
-        .pwa-status { align-self: center; margin: 4px 0 8px; padding: 5px 7px; border: 1px solid #496849; border-radius: 4px; background: rgba(0,20,0,0.92); color: #b8e8b8; font: 0.64rem sans-serif; white-space: nowrap; pointer-events: auto; }
+        .notice-panel { flex: none; margin: 4px 10px; padding: 5px 7px; border: 1px solid #f39c12; border-radius: 4px; background: rgba(58,43,18,0.95); color: #ffd27f; font: 0.75rem sans-serif; pointer-events: auto; max-height: 25vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+        .notice-toggle { width: 100%; padding: 4px 6px; border: 1px solid #7d5d24; background: rgba(48,36,16,0.9); color: #ffd27f; font-size: 0.72rem; text-align: left; cursor: pointer; }
+        .notice-content[hidden] { display: none; }
+        .notice-item { padding: 5px 2px 1px; }
+        .pwa-status { align-self: center; width: min(100%, 360px); box-sizing: border-box; margin: 4px 0 8px; padding: 5px 7px; border: 1px solid #496849; border-radius: 4px; background: rgba(0,20,0,0.92); color: #b8e8b8; font: 0.64rem sans-serif; white-space: normal; text-align: center; pointer-events: auto; }
         .pwa-update-btn { margin-left: 5px; padding: 3px 5px; border-color: #ffd27f; background: #302410; color: #ffd27f; font-size: 0.64rem; cursor: pointer; }
         .hidden { display: none; }
         @media (max-height: 520px) {
-            .controls { max-height: 42vh; overflow-y: auto; }
+            .controls { max-height: 42vh; }
             .hud-top { padding: 6px 10px; }
             .sensor-data { font-size: 0.78rem; }
             .result-display { padding: 0; }
@@ -87,8 +89,6 @@
 <body>
 
 <div id="camContainer"><video id="video" autoplay playsinline></video></div>
-<div id="persistenceWarnings" class="persistence-warning hidden" role="status"></div>
-<div id="sensorStatus" class="sensor-status hidden" role="status"></div>
 <div id="uiLayer">
     <div class="hud-top">
         <div>
@@ -113,6 +113,13 @@
     </div>
 
     <div class="controls">
+        <div id="arNoticePanel" class="notice-panel hidden">
+            <button id="arNoticeToggle" class="notice-toggle" type="button" aria-expanded="true" aria-controls="arNoticeContent">Piilota ilmoitukset</button>
+            <div id="arNoticeContent" class="notice-content">
+                <div id="persistenceWarnings" class="notice-item hidden" role="status"></div>
+                <div id="sensorStatus" class="notice-item hidden" role="status"></div>
+            </div>
+        </div>
         <div class="pwa-status" role="status">
             <span id="pwaStatusText">OFFLINE: TARKISTETAAN</span>
             <button id="pwaUpdateButton" class="pwa-update-btn" type="button" hidden>OTA KÄYTTÖÖN</button>
@@ -160,10 +167,12 @@
     <div class="modal-content">
         <h2 id="cameraDiagnosticsTitle">Kameran tarkistus</h2>
         <p>Alla näkyvät selaimen ilmoittamat aktiivisen videoraidan tiedot.</p>
+        <p><strong>Yhteys:</strong> <span id="cameraConnection">Ei saatavilla</span></p>
         <p><strong>Lupatila:</strong> <span id="cameraPermission">Ei saatavilla</span></p>
         <p><strong>Aktiivinen tarkkuus:</strong> <span id="cameraResolution">Ei saatavilla</span></p>
         <p><strong>Kuvataajuus:</strong> <span id="cameraFrameRate">Ei saatavilla</span></p>
         <p>Fyysistä kennokokoa tai näkökenttää ei voi päätellä näistä selaintiedoista.</p>
+        <button class="act-btn" id="btnRefreshCameraDiagnostics" type="button" onclick="refreshCameraDiagnostics()">Päivitä tiedot</button>
         <button class="act-btn" id="btnCloseCameraDiagnostics" type="button" onclick="closeCameraDiagnostics()">Sulje</button>
     </div>
 </div>
@@ -204,6 +213,7 @@
     let elevationOffsetDegrees = 0;
     let sensorElevationDegrees = null;
     let cameraDiagnosticsTrigger = null;
+    let noticesCollapsed = false;
 
     // --- INIT ---
     window.onload = function() {
@@ -224,10 +234,12 @@
         if (!warnings.length) {
             TJL.safeDom.setText(element, '');
             element.classList.add('hidden');
+            renderArNoticePanel();
             return;
         }
         TJL.safeDom.setText(element, warnings.map(warning => `${warning.key}: ${warning.message}`).join(' '));
         element.classList.remove('hidden');
+        renderArNoticePanel();
     }
 
     function loadTargets() {
@@ -272,7 +284,26 @@
             states.geolocation.status === 'active' &&
             states.orientation.status === 'active';
         TJL.safeDom.setText('btnSensors', allActive ? 'SENSORIT KÄYTÖSSÄ' : 'KÄYNNISTÄ SENSORIT');
+        renderArNoticePanel();
     }
+
+    function renderArNoticePanel() {
+        const panel = document.getElementById('arNoticePanel');
+        const content = document.getElementById('arNoticeContent');
+        const toggle = document.getElementById('arNoticeToggle');
+        const hasNotices = !document.getElementById('persistenceWarnings').classList.contains('hidden')
+            || !document.getElementById('sensorStatus').classList.contains('hidden');
+        panel.classList.toggle('hidden', !hasNotices);
+        if (!hasNotices) noticesCollapsed = false;
+        content.hidden = noticesCollapsed;
+        toggle.setAttribute('aria-expanded', String(!noticesCollapsed));
+        TJL.safeDom.setText(toggle, noticesCollapsed ? 'Näytä ilmoitukset' : 'Piilota ilmoitukset');
+    }
+
+    document.getElementById('arNoticeToggle').addEventListener('click', () => {
+        noticesCollapsed = !noticesCollapsed;
+        renderArNoticePanel();
+    });
 
     function cameraPermissionLabel(permission) {
         const labels = {
@@ -284,10 +315,29 @@
         return labels[permission] || 'Ei saatavilla';
     }
 
+    function cameraConnectionLabel(connection) {
+        const labels = {
+            active: 'Yhdistetty',
+            starting: 'Käynnistyy',
+            ended: 'Yhteys päättyi',
+            released: 'Vapautettu',
+            unavailable: 'Ei käytettävissä',
+            idle: 'Ei aloitettu'
+        };
+        return labels[connection] || 'Ei saatavilla';
+    }
+
     function renderCameraDiagnostics(state) {
         const diagnostics = state && state.diagnostics;
         const resolution = diagnostics && diagnostics.resolution;
         const hasResolution = resolution && Number.isFinite(resolution.width) && Number.isFinite(resolution.height);
+        if (state.status !== 'active' && isFrozen) {
+            isFrozen = false;
+            const freezeButton = document.getElementById('btnFreeze');
+            freezeButton.classList.remove('active');
+            TJL.safeDom.setText(freezeButton, '❄️ JÄÄDYTÄ');
+        }
+        TJL.safeDom.setText('cameraConnection', cameraConnectionLabel(state && state.connection));
         TJL.safeDom.setText('cameraPermission', cameraPermissionLabel(state && state.permission));
         TJL.safeDom.setText('cameraResolution', hasResolution ? `${resolution.width} × ${resolution.height} px` : 'Ei saatavilla');
         TJL.safeDom.setText('cameraFrameRate', diagnostics && Number.isFinite(diagnostics.frameRate)
@@ -304,6 +354,11 @@
         document.getElementById('btnCloseCameraDiagnostics').focus();
     }
 
+    function refreshCameraDiagnostics() {
+        cameraAdapter.refreshDiagnostics();
+        document.getElementById('btnRefreshCameraDiagnostics').focus();
+    }
+
     function closeCameraDiagnostics() {
         const modal = document.getElementById('cameraDiagnosticsModal');
         modal.style.display = 'none';
@@ -315,9 +370,24 @@
     }
 
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && document.getElementById('cameraDiagnosticsModal').style.display === 'block') {
+        const modal = document.getElementById('cameraDiagnosticsModal');
+        if (modal.style.display !== 'block') return;
+        if (event.key === 'Escape') {
             event.preventDefault();
             closeCameraDiagnostics();
+            return;
+        }
+        if (event.key === 'Tab') {
+            const focusable = [
+                document.getElementById('btnRefreshCameraDiagnostics'),
+                document.getElementById('btnCloseCameraDiagnostics')
+            ];
+            const current = focusable.indexOf(document.activeElement);
+            const next = event.shiftKey
+                ? (current <= 0 ? focusable.length - 1 : current - 1)
+                : (current === focusable.length - 1 ? 0 : current + 1);
+            event.preventDefault();
+            focusable[next].focus();
         }
     });
 

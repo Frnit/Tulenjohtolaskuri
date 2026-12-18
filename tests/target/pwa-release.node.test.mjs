@@ -57,6 +57,7 @@ test('ACC-PWA-MANIFEST-001 manifest has an explicit app identity and scope', asy
   assert.equal(manifest.id, './index.html');
   assert.equal(manifest.start_url, './index.html');
   assert.equal(manifest.scope, './');
+  assert.equal(manifest.orientation, 'any');
   assert.deepEqual(manifest.icons, [{src: 'icon.png', sizes: '512x512', type: 'image/png'}]);
   assert.equal(icon.readUInt32BE(16), 512);
   assert.equal(icon.readUInt32BE(20), 512);

@@ -46,6 +46,7 @@ test('ACC-SENSOR-LIFECYCLE-001 camera start, freeze and stop own the acquired st
   const adapter = TJL.createCameraAdapter({environment, video});
 
   assert.equal((await adapter.start()).ok, true);
+  assert.equal(adapter.capability().connection, 'active');
   assert.equal(adapter.capability().status, 'active');
   assert.equal(video.srcObject, stream);
   assert.equal((await adapter.freeze(true)).ok, true);
@@ -56,6 +57,7 @@ test('ACC-SENSOR-LIFECYCLE-001 camera start, freeze and stop own the acquired st
   assert.equal(stopCount, 1);
   assert.equal(video.srcObject, null);
   assert.equal(adapter.capability().status, 'stopped');
+  assert.equal(adapter.capability().connection, 'released');
 });
 
 test('ACC-SENSOR-DIAGNOSTICS-001 camera exposes browser-reported active video settings', async () => {
@@ -86,10 +88,75 @@ test('ACC-SENSOR-DIAGNOSTICS-001 camera exposes browser-reported active video se
   );
   assert.equal(adapter.capability().diagnostics.frameRate, 60);
   adapter.stop();
+  assert.equal(adapter.capability().connection, 'released');
   assert.deepEqual(
     JSON.parse(JSON.stringify(adapter.capability().diagnostics.resolution)),
     {width: null, height: null}
   );
+});
+
+test('ACC-SENSOR-LIFECYCLE-001 camera clears diagnostics when the active track ends', async () => {
+  const TJL = await loadAdapters();
+  let ended;
+  const track = {
+    readyState: 'live',
+    getSettings: () => ({width: 640, height: 480, frameRate: 24}),
+    addEventListener(type, listener) { if (type === 'ended') ended = listener; },
+    removeEventListener() {},
+    stop() { this.readyState = 'ended'; }
+  };
+  const stream = {getTracks: () => [track], getVideoTracks: () => [track]};
+  const video = {srcObject: null};
+  const environment = lifecycleEnvironment({
+    navigator: {mediaDevices: {getUserMedia: async () => stream}}
+  });
+  const adapter = TJL.createCameraAdapter({environment, video});
+
+  assert.equal((await adapter.start()).ok, true);
+  track.readyState = 'ended';
+  ended();
+  assert.equal(adapter.capability().status, 'error');
+  assert.equal(adapter.capability().connection, 'ended');
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(adapter.capability().diagnostics)),
+    {resolution: {width: null, height: null}, frameRate: null}
+  );
+  assert.equal(video.srcObject, null);
+});
+
+test('ACC-SENSOR-LIFECYCLE-001 camera reflects permission changes after the stream ends', async () => {
+  const TJL = await loadAdapters();
+  let permissionChanged;
+  const permissionRecord = {
+    state: 'granted',
+    addEventListener(type, listener) { if (type === 'change') permissionChanged = listener; },
+    removeEventListener() {}
+  };
+  const track = {readyState: 'live', getSettings: () => ({width: 640, height: 480, frameRate: 24}), addEventListener() {}, removeEventListener() {}};
+  const stream = {getTracks: () => [track], getVideoTracks: () => [track]};
+  const environment = lifecycleEnvironment({
+    navigator: {
+      mediaDevices: {getUserMedia: async () => stream},
+      permissions: {query: async () => permissionRecord}
+    }
+  });
+  const adapter = TJL.createCameraAdapter({environment, video: {srcObject: null}});
+
+  await adapter.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(adapter.capability().permission, 'granted');
+  assert.equal(adapter.capability().status, 'active');
+  assert.deepEqual(JSON.parse(JSON.stringify(adapter.capability().diagnostics.resolution)), {width: 640, height: 480});
+  permissionRecord.state = 'denied';
+  permissionChanged();
+  assert.equal(adapter.capability().permission, 'denied');
+  assert.equal(adapter.capability().status, 'error');
+  assert.equal(adapter.capability().connection, 'ended');
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(adapter.capability().diagnostics)),
+    {resolution: {width: null, height: null}, frameRate: null}
+  );
+  assert.equal(adapter.capability().value, null);
 });
 
 test('ACC-SENSOR-LIFECYCLE-001 camera releases an acquired stream when attachment fails', async () => {

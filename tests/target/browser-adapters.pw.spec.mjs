@@ -56,6 +56,10 @@ test('@target ACC-SENSOR-DIAGNOSTICS-001 camera diagnostics show browser-reporte
   await expect(page.locator('#cameraFrameRate')).toHaveText('30 fps');
   await expect(page.locator('#cameraDiagnosticsModal')).toBeVisible();
   await expect(page.locator('#btnCloseCameraDiagnostics')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#btnRefreshCameraDiagnostics')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#btnCloseCameraDiagnostics')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('#cameraDiagnosticsModal')).toBeHidden();
   await expect(page.locator('#btnCameraDiagnostics')).toBeFocused();
@@ -103,15 +107,21 @@ test('@target ACC-SENSOR-DENIED-001 [CHG-P2-5-BROWSER-ADAPTERS-001] reports deni
 
 test('@target ACC-SENSOR-LIFECYCLE-001 [CHG-P2-5-BROWSER-ADAPTERS-001] releases camera, watch and listener resources on pagehide', async ({page}) => {
   await page.addInitScript(() => {
-    window.__resourceEvidence = {trackStops: 0, clearWatch: [], orientationAdds: 0, orientationRemoves: 0};
-    const stream = {getTracks: () => [{stop: () => { window.__resourceEvidence.trackStops += 1; }}]};
+    window.__resourceEvidence = {trackStops: 0, cameraStarts: 0, clearWatch: [], orientationAdds: 0, orientationRemoves: 0};
+    const makeStream = () => ({
+      getTracks: () => [{stop: () => { window.__resourceEvidence.trackStops += 1; }}],
+      getVideoTracks: () => []
+    });
     Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', {
       configurable: true,
       get() { return this.__testStream || null; },
       set(value) { this.__testStream = value; }
     });
     Object.defineProperty(navigator, 'mediaDevices', {configurable: true, value: {
-      getUserMedia: async () => stream
+      getUserMedia: async () => {
+        window.__resourceEvidence.cameraStarts += 1;
+        return makeStream();
+      }
     }});
     Object.defineProperty(navigator, 'geolocation', {configurable: true, value: {
       watchPosition(success) {
@@ -151,11 +161,29 @@ test('@target ACC-SENSOR-LIFECYCLE-001 [CHG-P2-5-BROWSER-ADAPTERS-001] releases 
     orientation: appState.sensors.orientation.status,
     streamCleared: document.getElementById('video').srcObject === null
   }))).toEqual({
-    evidence: {trackStops: 1, clearWatch: [42], orientationAdds: 1, orientationRemoves: 1},
+    evidence: {trackStops: 1, cameraStarts: 1, clearWatch: [42], orientationAdds: 1, orientationRemoves: 1},
     camera: 'stopped',
     geolocation: 'stopped',
     orientation: 'stopped',
     streamCleared: true
   });
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await expect(page.locator('#btnFreeze')).toHaveText('❄️ JÄÄDYTÄ');
+  await expect.poll(() => page.evaluate(() => ({
+    camera: appState.sensors.camera.status,
+    geolocation: appState.sensors.geolocation.status,
+    orientation: appState.sensors.orientation.status,
+    starts: window.__resourceEvidence.cameraStarts
+  }))).toEqual({camera: 'stopped', geolocation: 'stopped', orientation: 'stopped', starts: 1});
+
+  await page.locator('#btnSensors').click();
+  await expect.poll(() => page.evaluate(() => ({
+    camera: appState.sensors.camera.status,
+    geolocation: appState.sensors.geolocation.status,
+    orientation: appState.sensors.orientation.status,
+    starts: window.__resourceEvidence.cameraStarts
+  }))).toEqual({camera: 'active', geolocation: 'active', orientation: 'active', starts: 2});
+  await expect(page.locator('#btnFreeze')).toHaveText('❄️ JÄÄDYTÄ');
+  expect(await page.evaluate(() => window.__resourceEvidence.trackStops)).toBe(1);
   await expect.poll(() => pageErrorDetails(errors)).toEqual([]);
 });

@@ -110,12 +110,12 @@
             <div id="wgs84PositionFields">
                 <div class="row" style="margin-bottom: 5px;">
                     <div class="coord-group col">
-                        <input type="number" id="latD" aria-label="Leveysasteet" placeholder="Lat °" oninput="calc()"><input type="number" id="latM" aria-label="Leveysminuutit" placeholder="'" oninput="calc()"><input type="number" id="latS" aria-label="Leveyssekunnit" placeholder='"' oninput="calc()">
+                        <input type="number" id="latD" aria-label="Leveysasteet" placeholder="Lat °" oninput="onWgs84Input()"><input type="number" id="latM" aria-label="Leveysminuutit" placeholder="'" oninput="onWgs84Input()"><input type="number" id="latS" aria-label="Leveyssekunnit" placeholder='"' oninput="onWgs84Input()">
                     </div>
                 </div>
                 <div class="row">
                     <div class="coord-group col">
-                        <input type="number" id="lonD" aria-label="Pituusasteet" placeholder="Lon °" oninput="calc()"><input type="number" id="lonM" aria-label="Pituusminuutit" placeholder="'" oninput="calc()"><input type="number" id="lonS" aria-label="Pituussekunnit" placeholder='"' oninput="calc()">
+                        <input type="number" id="lonD" aria-label="Pituusasteet" placeholder="Lon °" oninput="onWgs84Input()"><input type="number" id="lonM" aria-label="Pituusminuutit" placeholder="'" oninput="onWgs84Input()"><input type="number" id="lonS" aria-label="Pituussekunnit" placeholder='"' oninput="onWgs84Input()">
                     </div>
                 </div>
             </div>
@@ -235,6 +235,15 @@
     const orientationAdapter = TJL.createOrientationAdapter();
     let targets = appState.targets;
     let profs = appState.profiles;
+    const positionUiState = {
+        sourceByFormat: {wgs84: 'empty', mgrs: 'empty'},
+        manualEdits: {wgs84: false, mgrs: false},
+        validation: {wgs84: 'empty', mgrs: 'empty'},
+        mgrsResult: null,
+        lastGps: null,
+        gpsStatus: 'idle',
+        gpsError: null
+    };
 
     function renderMainSensorState(kind, state) {
         const button = document.getElementById(kind === 'geolocation' ? 'btnGps' : 'btnCompass');
@@ -252,18 +261,69 @@
     geolocationAdapter.subscribe(state => {
         appState.sensors.geolocation = state;
         renderMainSensorState('geolocation', state);
-        if (!state.value) return;
-        setPositionFormat('wgs84', false);
-        const latitude = splitD(state.value.latitude);
-        const longitude = splitD(state.value.longitude);
+        if (state.status === 'error') {
+            positionUiState.gpsStatus = 'error';
+            positionUiState.gpsError = state.permission === 'denied'
+                ? 'GPS-lupa evättiin. Syötä sijainti käsin.'
+                : 'GPS ei ole käytettävissä. Syötä sijainti käsin.';
+            if (positionUiState.sourceByFormat.wgs84 === 'gps') positionUiState.sourceByFormat.wgs84 = 'gps-stale';
+            renderPositionFeedback();
+            return;
+        }
+        if (!state.value) {
+            if (state.status === 'stopped') {
+                positionUiState.gpsStatus = 'stopped';
+                if (positionUiState.sourceByFormat.wgs84 === 'gps') positionUiState.sourceByFormat.wgs84 = 'gps-stale';
+                renderPositionFeedback();
+            }
+            return;
+        }
+        positionUiState.gpsStatus = 'active';
+        positionUiState.lastGps = {latitude: state.value.latitude, longitude: state.value.longitude};
+        positionUiState.gpsError = null;
+        const activeFormat = document.querySelector('input[name="positionFormat"]:checked').value;
+        const gpsOwnedWgs84 = !positionUiState.manualEdits.wgs84
+            && ['gps', 'gps-stale'].includes(positionUiState.sourceByFormat.wgs84);
+        if (activeFormat !== 'wgs84') {
+            if (gpsOwnedWgs84) {
+                applyGpsPositionToWgs84();
+                positionUiState.sourceByFormat.wgs84 = 'gps';
+                readObserverPosition();
+            }
+            renderPositionFeedback();
+            return;
+        }
+        if (positionUiState.manualEdits.wgs84 || (hasWgs84Input() && !gpsOwnedWgs84)) {
+            renderPositionFeedback();
+            return;
+        }
+        applyGpsPositionToWgs84();
+        positionUiState.sourceByFormat.wgs84 = 'gps';
+        readObserverPosition();
+        calc();
+    });
+
+    function hasWgs84Input() {
+        return ['latD', 'latM', 'latS', 'lonD', 'lonM', 'lonS']
+            .some(id => document.getElementById(id).value.trim() !== '');
+    }
+
+    function hasMgrsInput() {
+        return document.getElementById('observerMgrs').value.trim() !== '';
+    }
+
+    function applyGpsPositionToWgs84() {
+        if (!positionUiState.lastGps) return false;
+        const latitude = splitD(positionUiState.lastGps.latitude);
+        const longitude = splitD(positionUiState.lastGps.longitude);
         document.getElementById('latD').value = latitude.d;
         document.getElementById('latM').value = latitude.m;
         document.getElementById('latS').value = latitude.s;
         document.getElementById('lonD').value = longitude.d;
         document.getElementById('lonM').value = longitude.m;
         document.getElementById('lonS').value = longitude.s;
-        calc();
-    });
+        return true;
+    }
 
     orientationAdapter.subscribe(state => {
         appState.sensors.orientation = state;
@@ -366,66 +426,120 @@
         document.querySelector(`input[name="positionFormat"][value="${activeFormat}"]`).checked = true;
         document.getElementById('wgs84PositionFields').classList.toggle('hidden', activeFormat !== 'wgs84');
         document.getElementById('mgrsPositionFields').classList.toggle('hidden', activeFormat !== 'mgrs');
-        TJL.safeDom.setText('positionFeedback', activeFormat === 'mgrs'
-            ? 'MGRS-muoto: syötä vyöhyke, leveysvyöhyke, 100 km ruutu ja 0–5 numeroparia.'
-            : 'WGS84-muoto: syötä leveys- ja pituusasteet.');
-        document.getElementById('positionFeedback').classList.remove('invalid');
-        if (activeFormat === 'mgrs' && document.getElementById('observerMgrs').value.trim()) readObserverPosition();
+        renderPositionFeedback();
+        if (activeFormat === 'mgrs' && hasMgrsInput()) readObserverPosition();
+        if (activeFormat === 'wgs84' && !positionUiState.manualEdits.wgs84
+            && positionUiState.gpsStatus === 'active' && positionUiState.lastGps
+            && (!hasWgs84Input() || positionUiState.sourceByFormat.wgs84 === 'gps-stale')) {
+            applyGpsPositionToWgs84();
+            positionUiState.sourceByFormat.wgs84 = 'gps';
+            readObserverPosition();
+        }
         if (shouldCalculate) calc();
     }
 
+    function renderPositionFeedback() {
+        const format = document.querySelector('input[name="positionFormat"]:checked').value;
+        const feedback = document.getElementById('positionFeedback');
+        feedback.classList.remove('invalid');
+        if (format === 'mgrs') {
+            if (positionUiState.validation.mgrs === 'valid' && positionUiState.mgrsResult) {
+                TJL.safeDom.setText(feedback, `Hyväksytty ${positionUiState.mgrsResult.normalized} — ruudun tarkkuus ${positionUiState.mgrsResult.precisionMeters} m.`);
+            } else if (positionUiState.validation.mgrs === 'invalid') {
+                TJL.safeDom.setText(feedback, 'MGRS-koordinaatti ei ole kelvollinen. Tarkista vyöhyke, kirjaimet ja numeroparit.');
+                feedback.classList.add('invalid');
+            } else {
+                TJL.safeDom.setText(feedback, 'MGRS-muoto: syötä vyöhyke, leveysvyöhyke, 100 km ruutu ja 0–5 numeroparia.');
+            }
+            return;
+        }
+        if (positionUiState.validation.wgs84 === 'invalid') {
+            TJL.safeDom.setText(feedback, 'WGS84-koordinaatit eivät ole kelvolliset. Tarkista leveys- ja pituusasteet.');
+            feedback.classList.add('invalid');
+        } else if (positionUiState.validation.wgs84 === 'partial') {
+            TJL.safeDom.setText(feedback, 'WGS84-koordinaatit ovat kesken. Syötä leveys- ja pituusasteet.');
+        } else if (positionUiState.validation.wgs84 === 'valid' && positionUiState.sourceByFormat.wgs84 === 'gps') {
+            TJL.safeDom.setText(feedback, 'GPS:n ilmoittama käyttäjän WGS84-sijainti käytössä.');
+        } else if (positionUiState.validation.wgs84 === 'valid' && positionUiState.sourceByFormat.wgs84 === 'gps-stale') {
+            TJL.safeDom.setText(feedback, positionUiState.gpsError || 'GPS-yhteys katkesi. Viimeisin GPS-sijainti on vanha.');
+        } else if (positionUiState.validation.wgs84 === 'valid') {
+            TJL.safeDom.setText(feedback, 'Käyttäjän WGS84-sijainti käytössä.');
+        } else {
+            TJL.safeDom.setText(feedback, positionUiState.gpsError || 'Ei syötettyä käyttäjän sijaintia. Syötä WGS84-koordinaatit.');
+        }
+    }
+
+    function onWgs84Input() {
+        const hasInput = hasWgs84Input();
+        positionUiState.manualEdits.wgs84 = hasInput;
+        positionUiState.sourceByFormat.wgs84 = hasInput ? 'manual' : 'empty';
+        readObserverPosition();
+        calc();
+    }
+
     function onPositionInput() {
+        const hasInput = hasMgrsInput();
+        positionUiState.manualEdits.mgrs = hasInput;
+        positionUiState.sourceByFormat.mgrs = hasInput ? 'manual' : 'empty';
         readObserverPosition();
         calc();
     }
 
     function readObserverPosition() {
         const format = document.querySelector('input[name="positionFormat"]:checked').value;
-        const feedback = document.getElementById('positionFeedback');
         if (format === 'mgrs') {
             const value = document.getElementById('observerMgrs').value;
             if (!value.trim()) {
-                TJL.safeDom.setText(feedback, 'MGRS-muoto: syötä vyöhyke, leveysvyöhyke, 100 km ruutu ja 0–5 numeroparia.');
-                feedback.classList.remove('invalid');
+                positionUiState.validation.mgrs = 'empty';
+                positionUiState.mgrsResult = null;
+                renderPositionFeedback();
                 return null;
             }
             const result = TJL.coordinates.mgrsToWgs84(value);
             if (!result.ok) {
-                TJL.safeDom.setText(feedback, 'MGRS-koordinaatti ei ole kelvollinen. Tarkista vyöhyke, kirjaimet ja numeroparit.');
-                feedback.classList.add('invalid');
+                positionUiState.validation.mgrs = 'invalid';
+                positionUiState.mgrsResult = null;
+                renderPositionFeedback();
                 return null;
             }
-            TJL.safeDom.setText(feedback, `Hyväksytty ${result.normalized} — ruudun tarkkuus ${result.precisionMeters} m.`);
-            feedback.classList.remove('invalid');
+            positionUiState.validation.mgrs = 'valid';
+            positionUiState.mgrsResult = {normalized: result.normalized, precisionMeters: result.precisionMeters};
+            renderPositionFeedback();
             return {latitude: result.latitude, longitude: result.longitude};
         }
 
+        const hasAnyInput = hasWgs84Input();
         const latitudeDegrees = parseFloat(document.getElementById('latD').value);
         const latitudeMinutes = parseFloat(document.getElementById('latM').value) || 0;
         const latitudeSeconds = parseFloat(document.getElementById('latS').value) || 0;
         const longitudeDegrees = parseFloat(document.getElementById('lonD').value);
         const longitudeMinutes = parseFloat(document.getElementById('lonM').value) || 0;
         const longitudeSeconds = parseFloat(document.getElementById('lonS').value) || 0;
+        if (!hasAnyInput) {
+            positionUiState.validation.wgs84 = 'empty';
+            renderPositionFeedback();
+            return null;
+        }
         if (!Number.isFinite(latitudeDegrees) || !Number.isFinite(longitudeDegrees)) {
-            TJL.safeDom.setText('positionFeedback', 'Ei syötettyä käyttäjän sijaintia. Syötä WGS84-koordinaatit.');
-            document.getElementById('positionFeedback').classList.remove('invalid');
+            positionUiState.validation.wgs84 = 'partial';
+            renderPositionFeedback();
             return null;
         }
         if (latitudeMinutes < 0 || latitudeMinutes >= 60 || latitudeSeconds < 0 || latitudeSeconds >= 60
             || longitudeMinutes < 0 || longitudeMinutes >= 60 || longitudeSeconds < 0 || longitudeSeconds >= 60) {
-            TJL.safeDom.setText('positionFeedback', 'WGS84-koordinaatit eivät ole kelvolliset. Tarkista asteet, minuutit ja sekunnit.');
-            document.getElementById('positionFeedback').classList.add('invalid');
+            positionUiState.validation.wgs84 = 'invalid';
+            renderPositionFeedback();
             return null;
         }
         const latitude = latitudeDegrees + Math.sign(latitudeDegrees || 1) * (latitudeMinutes / 60 + latitudeSeconds / 3600);
         const longitude = longitudeDegrees + Math.sign(longitudeDegrees || 1) * (longitudeMinutes / 60 + longitudeSeconds / 3600);
         if (latitude < -80 || latitude > 84 || longitude < -180 || longitude > 180) {
-            TJL.safeDom.setText('positionFeedback', 'WGS84-koordinaatit eivät ole kelvolliset. Tarkista leveys- ja pituusasteet.');
-            document.getElementById('positionFeedback').classList.add('invalid');
+            positionUiState.validation.wgs84 = 'invalid';
+            renderPositionFeedback();
             return null;
         }
-        TJL.safeDom.setText('positionFeedback', 'Käyttäjän WGS84-sijainti käytössä.');
-        document.getElementById('positionFeedback').classList.remove('invalid');
+        positionUiState.validation.wgs84 = 'valid';
+        renderPositionFeedback();
         return {latitude, longitude};
     }
 
@@ -562,3 +676,4 @@
 </script>
 </body>
 </html>
+\n
