@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TJ-Laskuri NG shell</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #121212; color: #f0f0f0; }
+    body { min-height: 100vh; display: grid; place-items: center; margin: 0; }
+    main { box-sizing: border-box; width: min(34rem, calc(100% - 2rem)); padding: 2rem; border: 1px solid #496849; border-radius: 0.75rem; background: #182218; text-align: center; }
+    h1 { margin-top: 0; }
+    #network { color: #b8e8b8; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Android-kuori toimii</h1>
+    <p>Tämä on erillinen offline-testi Capacitor-kuoren rakentamista varten.</p>
+    <p id="network">Yhteystila tarkistetaan…</p>
+  </main>
+  <script>
+    const network = document.getElementById('network');
+    const render = () => { network.textContent = navigator.onLine ? 'Yhteys: saatavilla' : 'Yhteys: offline'; };
+    addEventListener('online', render);
+    addEventListener('offline', render);
+    render();
+  </script>
+</body>
+</html>
