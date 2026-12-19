@@ -34,7 +34,7 @@ pnpm android:install-sdk
 ```
 
 That one interactive command installs only the packages needed by this
-starter: `platform-tools`, `platforms;android-37` and `build-tools;37.0.0`.
+starter: `platform-tools`, `platforms;android-37.0` and `build-tools;36.0.0`.
 It does not supply answers to any license prompt.
 
 The Android project and standard Gradle wrapper are included in this starter.

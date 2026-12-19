@@ -11,7 +11,7 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Push-Location android
     try {
-        & '.\gradlew.bat' ':app:assembleDebug'
+        & '.\gradlew.bat' --no-daemon '-Djava.net.preferIPv4Stack=true' ':app:assembleDebug'
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     finally { Pop-Location }

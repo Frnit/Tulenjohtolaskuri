@@ -33,7 +33,7 @@ $javaExe = Join-Path $javaHome 'bin\java.exe'
 
 if ($Licenses) {
     Write-Output 'Starting the interactive Android SDK package install. Review and answer every Google license prompt manually; this script never supplies answers.'
-    & $androidCli --no-metrics sdk install 'platform-tools' 'platforms;android-37' 'build-tools;37.0.0'
+    & $androidCli --no-metrics sdk install 'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0'
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 else {
