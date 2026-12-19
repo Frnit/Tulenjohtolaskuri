@@ -8,11 +8,12 @@ $toolRoot = if ($env:TJL_ANDROID_TOOLS) { $env:TJL_ANDROID_TOOLS } else { 'F:\AI
 $sdkRoot = Join-Path $toolRoot 'sdk'
 $javaHome = Join-Path $toolRoot 'jdk21\jdk-21.0.13.1+2'
 $cmdlineBin = Join-Path $sdkRoot 'cmdline-tools\latest\bin'
+$androidCli = Join-Path $cmdlineBin 'android.exe'
 $platformTools = Join-Path $sdkRoot 'platform-tools'
 $userHome = Join-Path $toolRoot 'user-home'
 $gradleHome = Join-Path $toolRoot 'gradle-home'
 
-foreach ($path in @($sdkRoot, $javaHome, $cmdlineBin)) {
+foreach ($path in @($sdkRoot, $javaHome, $cmdlineBin, $androidCli)) {
     if (-not (Test-Path -LiteralPath $path)) { throw "Missing local Android tool path: $path" }
 }
 
@@ -28,16 +29,16 @@ Write-Output "JAVA_HOME=$env:JAVA_HOME"
 Write-Output "ANDROID_SDK_ROOT=$env:ANDROID_SDK_ROOT"
 $javaExe = Join-Path $javaHome 'bin\java.exe'
 & cmd.exe /c "`"$javaExe`" -version 2>&1" | Select-Object -First 3
-& (Join-Path $cmdlineBin 'android.exe') --no-metrics --version
+& $androidCli --no-metrics --version
 
 if ($Licenses) {
     Write-Output 'Starting the interactive Android SDK package install. Review and answer every Google license prompt manually; this script never supplies answers.'
-    & (Join-Path $cmdlineBin 'android.exe') --no-metrics sdk install 'platform-tools' 'platforms;android-37' 'build-tools;37.0.0'
+    & $androidCli --no-metrics sdk install 'platform-tools' 'platforms;android-37' 'build-tools;37.0.0'
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 else {
     Write-Output ''
     Write-Output 'No SDK licenses were accepted or installed by this script.'
     Write-Output 'After reviewing Google terms, rerun with -Licenses and complete the prompt manually.'
-    Write-Output 'Then install the packages listed in ng/README.md and run pnpm cap:add.'
+    Write-Output 'Then run pnpm cap:sync and pnpm android:build from the checked-in project.'
 }
