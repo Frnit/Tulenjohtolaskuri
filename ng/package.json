@@ -1,0 +1,22 @@
+{
+  "name": "tulenjohtolaskuri-ng-shell",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@11.19.0",
+  "scripts": {
+    "cap:add": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cap-add.ps1",
+    "cap:sync": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cap-sync.ps1",
+    "cap:open": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cap-open.ps1",
+    "android:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-android.ps1",
+    "android:install-sdk": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-android.ps1 -Licenses",
+    "android:build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-debug-apk.ps1"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}
