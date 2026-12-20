@@ -13,6 +13,8 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.camera.core.CameraSelector;
+import androidx.camera.core.Camera;
+import androidx.camera.core.CameraState;
 import androidx.camera.core.Preview;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.view.PreviewView;
@@ -21,6 +23,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.lifecycle.Observer;
 
 import com.google.common.util.concurrent.ListenableFuture;
 
@@ -32,7 +35,8 @@ public class CameraPreviewActivity extends AppCompatActivity {
     private Button retryButton;
     private ProcessCameraProvider cameraProvider;
     private Preview boundPreview;
-    private ListenableFuture<ProcessCameraProvider> providerFuture;
+    private Camera boundCamera;
+    private Observer<CameraState> cameraStateObserver;
     private long lifecycleGeneration;
     private boolean active;
 
@@ -106,20 +110,32 @@ public class CameraPreviewActivity extends AppCompatActivity {
             return;
         }
         unbindPreview();
-        if (providerFuture == null) {
-            providerFuture = ProcessCameraProvider.getInstance(this);
+        final ListenableFuture<ProcessCameraProvider> future;
+        try {
+            future = ProcessCameraProvider.getInstance(this);
+        } catch (RuntimeException exception) {
+            showError("Kamerapalvelua ei voitu alustaa. Yritä uudelleen.");
+            return;
         }
-        ListenableFuture<ProcessCameraProvider> future = providerFuture;
         future.addListener(() -> {
             if (!active || generation != lifecycleGeneration) return;
             try {
                 ProcessCameraProvider provider = future.get();
                 Preview preview = new Preview.Builder().build();
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview);
+                Camera camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview);
                 cameraProvider = provider;
                 boundPreview = preview;
-                clearError();
+                boundCamera = camera;
+                cameraStateObserver = state -> {
+                    if (!active || generation != lifecycleGeneration) return;
+                    if (state.getType() == CameraState.Type.OPEN) {
+                        clearError();
+                    } else if (state.getError() != null) {
+                        showError("Kameraa ei voitu avata. Tarkista lupa ja yritä uudelleen.");
+                    }
+                };
+                camera.getCameraInfo().getCameraState().observe(this, cameraStateObserver);
             } catch (ExecutionException | InterruptedException | RuntimeException exception) {
                 if (generation == lifecycleGeneration) {
                     showError("Kameraa ei voitu käynnistää. Tarkista lupa ja yritä uudelleen.");
@@ -129,10 +145,15 @@ public class CameraPreviewActivity extends AppCompatActivity {
     }
 
     private void unbindPreview() {
+        if (boundCamera != null && cameraStateObserver != null) {
+            boundCamera.getCameraInfo().getCameraState().removeObserver(cameraStateObserver);
+            cameraStateObserver = null;
+        }
         if (cameraProvider != null && boundPreview != null) {
             cameraProvider.unbind(boundPreview);
             boundPreview = null;
         }
+        boundCamera = null;
     }
 
     private void showError(String message) {
