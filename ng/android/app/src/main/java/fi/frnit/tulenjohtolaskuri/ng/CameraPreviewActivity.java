@@ -1,14 +1,21 @@
 package fi.frnit.tulenjohtolaskuri.ng;
 
 import android.Manifest;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -39,11 +46,14 @@ public class CameraPreviewActivity extends AppCompatActivity {
     private Observer<CameraState> cameraStateObserver;
     private long lifecycleGeneration;
     private boolean active;
+    private FrameLayout overlay;
+    private SharedPreferences overlayPrefs;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        overlayPrefs = getSharedPreferences("camera_overlay", MODE_PRIVATE);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -76,6 +86,11 @@ public class CameraPreviewActivity extends AppCompatActivity {
         controls.addView(close, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(controls, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
+        statusView.setVisibility(View.GONE);
+        retryButton.setVisibility(View.GONE);
+        overlay = new FrameLayout(this);
+        ((ViewGroup) findViewById(android.R.id.content)).addView(overlay, new ViewGroup.LayoutParams(-1, -1));
+        buildOverlay();
 
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             WindowInsetsCompat bars = insets;
@@ -86,6 +101,37 @@ public class CameraPreviewActivity extends AppCompatActivity {
             return insets;
         });
     }
+
+    private void buildOverlay() {
+        RingView ring = new RingView(this);
+        FrameLayout.LayoutParams ringParams = new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER);
+        overlay.addView(ring, ringParams);
+        LinearLayout menu = new LinearLayout(this);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        menu.setBackgroundColor(0xB0000000);
+        Button mode = compact("Näyttö");
+        Button style = compact("Tyyli");
+        Button hide = compact("Piilota");
+        Button ar = compact("Huone");
+        menu.addView(mode); menu.addView(style); menu.addView(hide); menu.addView(ar);
+        boolean left = "left".equals(getIntent().getStringExtra("handedness"));
+        FrameLayout.LayoutParams menuParams = new FrameLayout.LayoutParams(dp(58), -2, left ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.END | Gravity.CENTER_VERTICAL);
+        overlay.addView(menu, menuParams);
+        mode.setOnClickListener(v -> addLabel(null, overlay.getWidth() / 2f, overlay.getHeight() / 2f));
+        style.setOnClickListener(v -> { int c=overlayPrefs.getInt("color", Color.WHITE); int n=c==Color.WHITE?Color.CYAN:c==Color.CYAN?Color.YELLOW:Color.WHITE; overlayPrefs.edit().putInt("color",n).apply(); ring.invalidate(); });
+        hide.setOnClickListener(v -> { menu.setVisibility(View.GONE); ring.setVisibility(View.GONE); overlay.setOnClickListener(x -> { menu.setVisibility(View.VISIBLE); ring.setVisibility(View.VISIBLE); overlay.setOnClickListener(null); }); });
+        ar.setOnClickListener(v -> { try { startActivity(new android.content.Intent(this, ArCoreActivity.class)); } catch (Exception e) { showError("AR-näkymä ei ole käytettävissä."); } });
+    }
+
+    private Button compact(String text) { Button b=new Button(this); b.setText(text); b.setTextSize(10); b.setMinHeight(dp(44)); b.setMinWidth(dp(44)); return b; }
+    private void addLabel(TextView existing, float x, float y) {
+        EditText input=new EditText(this); input.setHint("Esim. Ovi"); if(existing!=null) input.setText(existing.getText());
+        new AlertDialog.Builder(this).setTitle(existing==null?"Lisää nimilappu":"Muokkaa nimilappua").setView(input)
+                .setNegativeButton(existing==null?"Peruuta":"Poista",(d,w)->{if(existing!=null){overlay.removeView(existing);}})
+                .setPositiveButton("Tallenna",(d,w)->{String t=input.getText().toString().trim();if(t.isEmpty())return;TextView v=existing==null?new TextView(this):existing;v.setText(t);v.setTextColor(Color.WHITE);v.setBackgroundColor(0xB0000000);v.setPadding(dp(8),dp(4),dp(8),dp(4));if(existing==null){v.setOnClickListener(z->addLabel(v,v.getX(),v.getY()));overlay.addView(v);}v.setX(x);v.setY(y);}).show();
+    }
+
+    private class RingView extends View { private final Paint p=new Paint(1); RingView(android.content.Context c){super(c);setContentDescription("Keskirengas");} protected void onDraw(Canvas c){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(overlayPrefs.getInt("color",Color.WHITE));p.setAlpha(overlayPrefs.getInt("opacity",210));c.drawCircle(getWidth()/2f,getHeight()/2f,getWidth()/2f-dp(5),p);} }
 
     @Override
     protected void onStart() {

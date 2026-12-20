@@ -33,6 +33,28 @@ public class CameraPreviewPlugin extends Plugin {
         }
     }
 
+    @PluginMethod
+    public void openAr(PluginCall call) {
+        PermissionState state = getPermissionState(CAMERA_ALIAS);
+        if (state == PermissionState.GRANTED) {
+            try {
+                Intent intent = new Intent(getContext(), ArCoreActivity.class);
+                intent.putExtra("handedness", call.getString("handedness", "right"));
+                getActivity().startActivity(intent);
+                JSObject result = new JSObject();
+                result.put("opened", true);
+                call.resolve(result);
+            } catch (Exception exception) {
+                JSObject result = new JSObject();
+                result.put("opened", false);
+                result.put("message", "AR-näkymää ei voitu avata; käytä näyttötilaa.");
+                call.resolve(result);
+            }
+        } else {
+            denied(call, "AR-näkymä tarvitsee kameraluvan. Salli lupa ensin Kamerasta.");
+        }
+    }
+
     @PermissionCallback
     private void cameraPermissionCallback(PluginCall call) {
         if (getPermissionState(CAMERA_ALIAS) == PermissionState.GRANTED) {
