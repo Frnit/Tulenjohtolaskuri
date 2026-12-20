@@ -92,7 +92,7 @@ nav button:first-child small{white-space:nowrap;font-size:10px}
 <template id="Asetukset"><label>Näytä sovelluksen nimi<input type="checkbox" id="brand"></label><button id="reset">Palauta oletukset</button><button data-page="Tietosuoja">Tietosuoja</button></template>
 <template id="Diagnostiikka"><p>Paikallinen käyttöliittymätesti</p><pre id="summary"></pre><button id="selectReport">Valitse raportin teksti</button>
 <p>Vieritä päävalikkoa ja käännä näyttö. Avaa valikko uudelleen. Ensimmäisenä pitäisi näkyä Sijoittelu.</p></template>
-<template id="Tietosuoja"><p>Tämä alpha avaa CameraX-kameran esikatselun vain painikkeesta. Se ei tallenna, kuvaa, mittaa, paikanna tai lähetä kuvaa.</p><p>Erillinen Camera2-diagnostiikka lukee vain Androidin ilmoittamaa metadataa. Näyttöasetukset tallennetaan paikallisesti.</p></template>
+<template id="Tietosuoja"><p>Tämä alpha avaa CameraX-kameran esikatselun vain painikkeesta. Sovellus ei tallenna eikä lähetä kamerakuvaa.</p><p>Erillinen Camera2-diagnostiikka lukee vain Androidin ilmoittamaa metadataa; mittaus ja paikannus eivät ole käytössä. Näyttöasetukset tallennetaan paikallisesti.</p></template>
 <template id="Tietoja"><p>TJ-L NG · 1.4.0-alpha.3 · build 6</p><p>Mallikuva on kuvitus. Kamera näyttää vain laitteen takakameran esikatselun; tallennus ja mittaukset eivät ole käytössä.</p></template>
 <script>
 const q=s=>document.querySelector(s),canvas=q('canvas'),ctx=canvas.getContext('2d'),dlg=q('dialog'),panel=q('section'),land=matchMedia('(orientation:landscape)');

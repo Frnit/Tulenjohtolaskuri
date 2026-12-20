@@ -29,8 +29,12 @@ import java.util.concurrent.ExecutionException;
 public class CameraPreviewActivity extends AppCompatActivity {
     private PreviewView previewView;
     private TextView statusView;
+    private Button retryButton;
     private ProcessCameraProvider cameraProvider;
+    private Preview boundPreview;
     private ListenableFuture<ProcessCameraProvider> providerFuture;
+    private long lifecycleGeneration;
+    private boolean active;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,15 +44,7 @@ public class CameraPreviewActivity extends AppCompatActivity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(12, 24, 23));
-        root.setPadding(dp(16), dp(16), dp(16), dp(16));
-
-        TextView title = new TextView(this);
-        title.setText("Kamera · takakamera");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(20);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setMinHeight(dp(48));
-        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        root.setPadding(dp(8), dp(8), dp(8), dp(8));
 
         previewView = new PreviewView(this);
         previewView.setScaleType(PreviewView.ScaleType.FIT_CENTER);
@@ -56,22 +52,25 @@ public class CameraPreviewActivity extends AppCompatActivity {
         root.addView(previewView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         statusView = new TextView(this);
-        statusView.setText("Kamerakuvaa ei tallenneta eikä lähetetä.");
         statusView.setTextColor(Color.LTGRAY);
+        statusView.setVisibility(View.GONE);
         statusView.setPadding(0, dp(10), 0, dp(10));
         root.addView(statusView, new LinearLayout.LayoutParams(-1, -2));
 
-        Button retry = new Button(this);
-        retry.setText("Yritä uudelleen");
-        retry.setOnClickListener(view -> bindPreview());
-        retry.setMinHeight(dp(48));
-        root.addView(retry, new LinearLayout.LayoutParams(-1, -2));
-
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        retryButton = new Button(this);
+        retryButton.setText("Yritä uudelleen");
+        retryButton.setVisibility(View.GONE);
+        retryButton.setOnClickListener(view -> bindPreview());
+        retryButton.setMinHeight(dp(48));
+        controls.addView(retryButton, new LinearLayout.LayoutParams(0, -2, 1));
         Button close = new Button(this);
         close.setText("Sulje kamera");
         close.setOnClickListener(view -> finish());
         close.setMinHeight(dp(48));
-        root.addView(close, new LinearLayout.LayoutParams(-1, -2));
+        controls.addView(close, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(controls, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
 
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
@@ -87,42 +86,64 @@ public class CameraPreviewActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        active = true;
         bindPreview();
     }
 
     @Override
     protected void onStop() {
+        active = false;
+        lifecycleGeneration++;
         unbindPreview();
         super.onStop();
     }
 
     private void bindPreview() {
+        final long generation = ++lifecycleGeneration;
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) {
-            statusView.setText("Kameralupa ei ole käytettävissä. Sulje näkymä ja salli lupa Kamerasta.");
+            showError("Kameralupa ei ole käytettävissä. Sulje näkymä ja salli lupa Kamerasta.");
             return;
         }
+        unbindPreview();
         if (providerFuture == null) {
             providerFuture = ProcessCameraProvider.getInstance(this);
         }
-        providerFuture.addListener(() -> {
+        ListenableFuture<ProcessCameraProvider> future = providerFuture;
+        future.addListener(() -> {
+            if (!active || generation != lifecycleGeneration) return;
             try {
-                cameraProvider = providerFuture.get();
+                ProcessCameraProvider provider = future.get();
                 Preview preview = new Preview.Builder().build();
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
-                cameraProvider.unbindAll();
-                cameraProvider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview);
-                statusView.setText("Takakameran esikatselu · ei tallennusta");
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview);
+                cameraProvider = provider;
+                boundPreview = preview;
+                clearError();
             } catch (ExecutionException | InterruptedException | RuntimeException exception) {
-                statusView.setText("Kameraa ei voitu käynnistää. Tarkista lupa ja yritä uudelleen.");
+                if (generation == lifecycleGeneration) {
+                    showError("Kameraa ei voitu käynnistää. Tarkista lupa ja yritä uudelleen.");
+                }
             }
         }, ContextCompat.getMainExecutor(this));
     }
 
     private void unbindPreview() {
-        if (cameraProvider != null) {
-            cameraProvider.unbindAll();
+        if (cameraProvider != null && boundPreview != null) {
+            cameraProvider.unbind(boundPreview);
+            boundPreview = null;
         }
+    }
+
+    private void showError(String message) {
+        statusView.setText(message);
+        statusView.setVisibility(View.VISIBLE);
+        retryButton.setVisibility(View.VISIBLE);
+    }
+
+    private void clearError() {
+        statusView.setVisibility(View.GONE);
+        retryButton.setVisibility(View.GONE);
     }
 
     private int dp(int value) {
