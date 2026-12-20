@@ -1,0 +1,207 @@
+<!doctype html><html lang="fi"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111d1b">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>TJ-L NG · AR 03 · 1.3 Testi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111d1b;color:white;font:16px/1.45 system-ui;overflow:hidden;--mint:#9cf4c7;--glass:#0b1718e8;--panel:#132221;--line:#ffffff26;--muted:#bad0c9;--ink:white}
+canvas,main{position:fixed;inset:0;width:100%;height:100%}main{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(#09171873,transparent 25%,transparent 70%,#071717a1)}
+header,nav,button,article,footer,label{display:flex;align-items:center}header,article,footer,label{justify-content:space-between;gap:12px}
+header{font-weight:750;letter-spacing:1px;text-shadow:0 1px 5px #000}small{font-size:11px;font-weight:700;letter-spacing:1.6px}header small{background:#0b1718c9;padding:7px 12px;border-radius:20px;color:#c5f6df}header span{color:#acf4ce}
+nav,dialog{background:var(--glass);color:var(--ink);border:1px solid var(--line);box-shadow:0 12px 40px #0003;backdrop-filter:blur(16px)}
+nav{border-radius:26px;padding:7px;width:min(100%,410px);align-self:center;gap:3px}
+button,input{cursor:pointer}button{background:none;color:inherit;font:inherit;border:0;min-height:48px;min-width:48px;border-radius:18px;justify-content:center;gap:5px}
+nav :is(button,a){flex:1;padding:9px 0;flex-direction:column;font-size:.78rem;font-weight:600}
+svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.active{background:var(--mint);color:#08261d}button:active{opacity:.7}button:focus-visible,input:focus-visible{outline:3px solid #ffbd67}
+dialog{background:var(--panel);padding:0;width:min(100%,520px);max-width:100%;max-height:86dvh;overflow:hidden;margin:auto auto 0;border-radius:26px 26px 0 0}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#05161455}
+article{padding:10px 16px 10px 22px;border-bottom:1px solid var(--line)}h2{font-size:1.3rem;margin:0}article button{background:var(--line);border-radius:50%;font-size:24px}
+section{overflow:auto;overscroll-behavior:contain;padding:0 22px max(24px,env(safe-area-inset-bottom));scrollbar-color:var(--mint) transparent}
+label,footer,section button{width:100%;min-height:64px;border-bottom:1px solid var(--line);padding:10px 0}section button{justify-content:space-between;border-radius:0;text-align:left}section button:after{content:'›';font-size:24px;color:var(--mint)}p,footer span{color:var(--muted)}footer span{text-align:right}input{accent-color:#34b985;width:24px;height:24px}input[type=range]{width:45%;height:40px}
+.light{--panel:#faf9ef;--glass:#faf9eff5;--ink:#132221;--muted:#395750;--line:#0b17182b;--mint:#72daae}.contrast{--glass:#000;--panel:#000;--ink:white;--line:#ccc;--muted:white}
+@media(orientation:landscape){main{flex-direction:row}header{flex:1;align-self:flex-start;margin-right:20px}nav{width:92px;flex-direction:column;border-radius:22px;gap:1px}nav :is(button,a){width:100%;min-height:48px;padding:clamp(2px,1.8vh,14px) 0}dialog{margin:0 0 0 auto;width:min(410px,74vw);height:100dvh;max-height:100dvh;border-radius:24px 0 0 24px;padding-right:env(safe-area-inset-right)}}
+@media(max-height:310px){nav :is(button,a){gap:0;padding:0}header small{display:block;font-size:10px;padding:4px 8px}main{padding-block:5px}}
+
+[hidden]{display:none!important}
+article{padding:10px 12px;gap:8px}article h2{flex:1;font-size:1.13rem}
+#back{font-size:23px}
+#return{position:fixed;bottom:max(15px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--glass);color:var(--ink);padding:0 18px;font-size:.88rem;border:1px solid var(--line);white-space:nowrap;box-shadow:0 2px 18px #0003}
+section button small{color:var(--muted);font-size:.77rem;letter-spacing:0;font-weight:500;display:block}
+section button:after{margin-left:auto}
+#side{display:flex;background:var(--line);padding:4px;border-radius:16px;gap:4px}
+#side button{border:0;justify-content:center;min-height:48px;border-radius:13px;font-weight:600}
+#side button:after,#reset:after{display:none}
+#side [aria-pressed=true]{color:#10221b;background:var(--mint)}
+#reset{color:var(--muted)}
+section{padding-bottom:max(30px,env(safe-area-inset-bottom))}
+#more{font-size:.8rem;background:var(--panel);color:var(--muted);text-align:center;padding:5px;border-top:1px solid var(--line)}
+input[type=checkbox]{appearance:none;flex:none;width:47px;height:28px;border:1px solid var(--muted);border-radius:24px;padding:3px}
+input[type=checkbox]:before{display:block;content:'';background:var(--muted);border-radius:50%;width:20px;height:20px}
+input:checked{background:var(--mint);border-color:transparent}
+input:checked:before{background:#112920;transform:translateX(19px)}
+@media(orientation:landscape){
+.left main{flex-direction:row-reverse}
+.left header{margin:0 0 0 20px}
+.left dialog{margin:0 auto 0 0;border-radius:0 24px 24px 0;padding:0 0 0 env(safe-area-inset-left)}
+}
+
+body{font-size:1rem;-webkit-text-size-adjust:100%}
+header i{font:600 12px system-ui;color:#fff;letter-spacing:.04em}
+header b{font-size:16px}
+article{padding:6px 12px}
+section{padding-inline:18px;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+section button,label,footer{min-height:52px;padding:8px 0}
+section button{padding-inline:2px}
+section button small{font-size:.82rem}
+section p{font-size:.92rem;margin:14px 0}
+select{max-width:60%;min-height:48px;color:inherit;background:var(--panel);border-radius:14px;border:1px solid var(--line);font:inherit;padding:5px 8px}
+input[type=range]{accent-color:#42b685}
+#summary{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font: .88rem/1.55 ui-monospace,monospace;color:var(--ink);border:1px solid var(--line);padding:12px;border-radius:12px}
+#saveMsg{font-size:.84rem;color:var(--muted)}
+#full:after,#selectReport:after{content:'↗';font-size:1.1rem}
+nav :is(button,a){font-size:clamp(12px,.78rem,15px)}
+dialog{max-height:86vh;max-height:86dvh}
+@media(orientation:landscape){dialog{height:100vh;height:100dvh;max-height:100vh;max-height:100dvh}nav{width:96px}nav :is(button,a){padding-block:clamp(1px,calc((100dvh - 260px)/9),14px)}}
+@media(max-height:310px) and (orientation:landscape){nav{width:136px}nav :is(button,a){flex-direction:row;gap:7px;min-height:44px}}
+@media(max-width:350px){main{padding-inline:7px}nav :is(button,a){font-size:min(.78rem,13px)}section{padding-inline:14px}}
+@media(max-height:310px){article{padding-block:2px}dialog{min-width:min(100%,360px)}}
+nav a{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:48px;min-width:0;border-radius:18px;gap:5px}
+nav a:focus-visible{outline:3px solid #ffbd67}
+@media(orientation:landscape) and (max-height:310px){nav a{min-height:44px}}
+</style>
+<canvas aria-hidden="true"></canvas>
+<main><header><b>TJ-L <span>NG</span> <i>1.3</i></b><small>MALLIKUVA</small></header>
+<nav aria-label="Päävalikko">
+<a id="home" class="active" href="https://appassets.androidplatform.net/preview"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Kamera</a>
+<button data-page="Näyttö"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Näyttö</button>
+<button data-page="Laite"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/></svg>Laite</button>
+<button data-page="Valikko"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>Valikko</button>
+</nav></main><button hidden id="return">Näytä valikko</button>
+<dialog aria-labelledby="heading"><article><button id="back" aria-label="Takaisin" hidden>←</button><h2 id="heading"></h2><button aria-label="Sulje" id="close">×</button></article><section tabindex="0"></section><div id="more" hidden>Lisää vierittämällä ↓</div></dialog>
+<template id="Valikko"><button data-page="Sijoittelu"><span>Sijoittelu<small>Valikon puoli vaakatilassa</small></span></button><button data-page="Näyttö">Näyttö</button><button data-page="Laite">Laite</button><button data-page="Asetukset">Asetukset</button><button data-page="Diagnostiikka">Diagnostiikka</button><button data-page="Tietosuoja">Tietosuoja</button><button data-page="Tietoja">Tietoja prototyypistä</button></template>
+<template id="Näyttö"><label>Kirkkaus<input type="range" min="40" max="130" id="brightness"></label>
+<label>Teema<select id="theme"><option value="dark">Tumma</option><option value="light">Vaalea</option><option value="contrast">Suuri kontrasti</option></select></label>
+<label>Tekstikoko<select id="font"><option value="16">Normaali</option><option value="18">Suurempi</option><option value="20">Suuri</option></select></label>
+<button id="full" hidden>Koko näyttö</button><p id="saveMsg" role="status"></p></template>
+<template id="Laite"><footer>Näkymä<span id="orientation"></span></footer><footer>Näyttöala<span id="size"></span></footer><footer>Kamera<span>Esikatselu suljettu</span></footer><footer>Sensorit<span>Ei käytössä</span></footer><button data-page="Diagnostiikka">Diagnostiikka</button></template>
+<template id="Sijoittelu"><p>Valikon ja paneelien puoli vaakatilassa</p>
+<div id="side" role="group" aria-label="Puoli"><button id="left">Vasen</button><button id="right">Oikea</button></div>
+<p>Pystyasennossa valikko on aina alhaalla. Valinnat säilyvät, kun käännät puhelinta.</p></template>
+<template id="Asetukset"><label>Näytä sovelluksen nimi<input type="checkbox" id="brand"></label><button id="reset">Palauta oletukset</button><button data-page="Tietosuoja">Tietosuoja</button></template>
+<template id="Diagnostiikka"><p>Paikallinen käyttöliittymätesti</p><pre id="summary"></pre><button id="selectReport">Valitse raportin teksti</button>
+<p>Vieritä päävalikkoa ja käännä näyttö. Avaa valikko uudelleen. Ensimmäisenä pitäisi näkyä Sijoittelu.</p></template>
+<template id="Tietosuoja"><p>Takakameran esikatselu avautuu Kamera-painikkeesta. Sovellus ei tallenna eikä lähetä kuvaa. Poistuminen tai taustalle siirtyminen pysäyttää kameran.</p><p>Näyttöasetukset ja valikon puoli tallennetaan paikallisesti. Palauta oletukset poistaa tallennetut valinnat. Testiraporttia ei tallenneta eikä lähetetä.</p></template>
+<template id="Tietoja"><p>TJ-L NG · AR 03 · 1.3.0-test.1 · 1301</p><p>Tausta on piirretty järvimaisema. Napauta Kamera-painiketta avataksesi esikatselun Androidissa. Napauta maisemaa piilottaaksesi valikon. Napauta maisemaa tuodaksesi sen takaisin.</p></template>
+<script>
+const q=s=>document.querySelector(s),canvas=q('canvas'),ctx=canvas.getContext('2d'),dlg=q('dialog'),panel=q('section'),land=matchMedia('(orientation:landscape)');
+function draw(){
+ const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,2);
+ canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d);
+ let seed=217;const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+ const y=h*.565,s=Math.min(w,h),x=w*.58;
+ const g=ctx.createLinearGradient(0,0,0,h);
+ ['#31596a','#719499','#d6b69b','#ffca90','#689095','#345867','#112d38'].forEach((v,i)=>g.addColorStop([0,.23,.4,.55,.57,.76,1][i],v));
+ ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ ctx.fillStyle='#ffedbe';ctx.beginPath();ctx.arc(x,h*.41,s*.052,0,7);ctx.fill();
+ function pine(a,b,t,c){ctx.fillStyle=c;ctx.fillRect(a-t*.006,b-t*.6,t*.012,t*.6);for(let i=0;i<11;i++){let z=b-t+i*t*.074,r=t*(.045+i*.013)*(.7+rnd()*.55);ctx.beginPath();ctx.moveTo(a,z);ctx.lineTo(a-r,z+t*.24);ctx.lineTo(a,z+t*.20);ctx.lineTo(a+r,z+t*.24);ctx.fill()}}
+ for(let j=0;j<3;j++){ctx.fillStyle=['#7b8886','#4d7073','#294f53'][j];for(let i=0;i<w;i++){let v=i/w,b=y-h*(.09-j*.032+.032*Math.sin(7*v+j)+.016*Math.cos(16*v+j)+rnd()*.008);ctx.fillRect(i,b,1,y-b+2)}}
+ for(let i=0;i<2400;i++){let a=rnd()*w,b=rnd();ctx.fillStyle=Math.abs(a-x)<s*(.01+.11*rnd())?'#ffda9680':rnd()>.5?'#bcd6cd38':'#15323544';ctx.fillRect(a,y+2+b*(h-y),rnd()*s*.05,.4+b)}
+ for(let j=0;j<2;j++){let c=['#193d40','#0d272c'][j];for(let i=0;i<48;i++){let v=i/48,a=(j?1-v*.25:v*.32)*w,b=h*(.68+j*.12-v*.095);ctx.fillStyle=c;ctx.fillRect(a-w*.004,b-2,w*.009,5);if(i===0){ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(w*(j?.735:.335),h*(j?.714:.594));ctx.lineTo(a,h*(j?.85:.73));ctx.fill()};pine(a,b,h*(.035+.35*rnd())*(1-v*.92),c)}}
+}
+const defaults={left:false,theme:'dark',brand:true,brightness:100,font:'16'};
+const key='ng.ui.03';
+const native=location.hostname==='appassets.androidplatform.net';
+let prefs={...defaults},turns=0,result='Ei käännöksiä',storage='Käytössä',issue='Ei havaittu',pending=false;
+function logFailure(){issue='Näkymävirhe. Avaa sovellus uudelleen.'}
+addEventListener('error',logFailure);
+addEventListener('unhandledrejection',logFailure);
+try{
+ const saved=JSON.parse(localStorage.getItem(key)||'{}');
+ for(const k of ['left','brand']) if(typeof saved[k]==='boolean')prefs[k]=saved[k];
+ if(['dark','light','contrast'].includes(saved.theme))prefs.theme=saved.theme;
+ if(['16','18','20'].includes(saved.font))prefs.font=saved.font;
+ if(Number.isFinite(saved.brightness)&&saved.brightness>=40&&saved.brightness<=130)prefs.brightness=saved.brightness;
+}catch(e){storage='Luku epäonnistui';issue='Käytetään oletuksia'}
+function apply(save=false){
+ document.body.className=[prefs.theme,prefs.left?'left':''].join(' ');
+ document.documentElement.style.fontSize=prefs.font+'px';
+ canvas.style.filter='brightness('+prefs.brightness+'%)';
+ q('header b').style.visibility=prefs.brand?'visible':'hidden';
+ if(save){
+  try{
+   if(save==='reset')localStorage.removeItem(key);
+   else localStorage.setItem(key,JSON.stringify(prefs));
+   storage='Käytössä';
+  }catch(e){storage='Tallennus estetty';issue='Muutokset ovat väliaikaisia'}
+ }
+ if(q('#saveMsg'))q('#saveMsg').textContent=storage==='Käytössä'?'Kirkkaus vaikuttaa vain mallikuvaan. Asetukset tallentuvat tälle laitteelle.':'Tallennus ei ole käytettävissä.';
+}
+apply();
+let stack=[];
+function menuHidden(hidden){
+ q('nav').style.visibility=hidden?'hidden':'visible';
+ q('#return').hidden=!hidden;
+ if(hidden) q('#return').focus();
+}
+function more(){q('#more').hidden=panel.scrollHeight-panel.clientHeight-panel.scrollTop<3}
+panel.onscroll=more;
+new ResizeObserver(more).observe(panel);
+function closePanel(){stack=[];menuHidden(false);panel.scrollTop=0;dlg.close();q('nav').style.visibility='visible'}
+function openPage(name,back=false){
+ if(!back&&dlg.open) stack.push(q('#heading').textContent);
+ q('#back').hidden=!stack.length;
+ q('#heading').textContent=name;panel.replaceChildren(document.getElementById(name).content.cloneNode(true));
+ for(const input of panel.querySelectorAll('input,select')){
+  const k=input.id,prop=input.type==='checkbox'?'checked':'value';
+  input[prop]=prefs[k];
+  input.oninput=()=>{prefs[k]=input.type==='range'?input.valueAsNumber:input[prop];apply(true);more()};
+ }
+ if(name==='Näyttö'){
+  apply();
+  const full=q('#full');
+  full.hidden=native||!document.fullscreenEnabled;
+  full.textContent=document.fullscreenElement?'Poistu koko näytöstä':'Koko näyttö';
+  full.onclick=async()=>{
+   try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();closePanel()}
+   catch(e){issue='Selain esti koko näytön';q('#saveMsg').textContent=issue}
+  };
+ }
+ if(name==='Valikko'&&pending){
+  result=panel.scrollTop===0?'Valikko alussa':'Tarkista vieritys';pending=false;
+ }
+ if(name==='Sijoittelu'){
+  function side(left){
+   const changed=prefs.left!==left;prefs.left=left;apply(changed);
+   q('#left').setAttribute('aria-pressed',String(left));
+   q('#right').setAttribute('aria-pressed',String(!left));
+  }
+  side(prefs.left);q('#left').onclick=()=>side(true);q('#right').onclick=()=>side(false);
+ }
+ if(name==='Laite'){q('#orientation').textContent=land.matches?'Vaaka':'Pysty';q('#size').textContent=innerWidth+' × '+innerHeight+' px'}
+ if(name==='Diagnostiikka'){
+  q('#summary').textContent=['TJ-L NG 1.3.0-test.1 / 1301','AR 03 · '+(native?'Android':'Selain')+' · mallikuva',
+   'Näkymä '+innerWidth+' × '+innerHeight+' px','Valikko '+(prefs.left?'vasen':'oikea'),
+   'Teksti '+prefs.font+' px','Käännöksiä '+turns,result,'Tallennus · '+storage,'Virheet · '+issue].join('\n');
+  q('#selectReport').onclick=()=>{const r=document.createRange();r.selectNodeContents(q('#summary'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r)};
+ }
+ if(name==='Asetukset')q('#reset').onclick=()=>{prefs={...defaults};apply('reset');openPage(name,true);q('#reset').textContent=storage==='Käytössä'?'Oletukset palautettu':'Tallennus estetty'};
+ if(!dlg.open)dlg.showModal();q('#close').focus();panel.scrollTop=0;requestAnimationFrame(more);
+}
+document.onclick=e=>{
+ const b=e.target.closest('button');
+ if(b?.dataset.page)openPage(b.dataset.page);
+ else if(b?.id==='close'||e.target===dlg)closePanel();
+ else if(b?.id==='back')openPage(stack.pop(),true);
+ else if(e.target.closest('#home')){if(!native){e.preventDefault();openPage('Tietoja')}return}
+ else if(b?.id==='return'){menuHidden(false);q('#home').focus()}
+ else if(!dlg.open&&!b&&!e.target.closest('nav'))menuHidden(q('#return').hidden)
+};
+window.ngBack=()=>{
+ if(dlg.open){if(stack.length)openPage(stack.pop(),true);else closePanel();return true}
+ if(!q('#return').hidden){menuHidden(false);return true}
+ return false
+};
+dlg.oncancel=e=>{e.preventDefault();window.ngBack()};
+land.onchange=()=>{turns++;closePanel();pending=true;result='Avaa valikko uudelleen'};
+window.onresize=draw;draw();
+</script></html>
