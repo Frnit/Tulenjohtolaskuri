@@ -10,6 +10,7 @@ import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
+import android.content.SharedPreferences;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -58,15 +59,26 @@ public class ArCoreActivity extends AppCompatActivity {
     private TextView capability;
     private PlaneOverlayView planeOverlay;
     private volatile boolean showPlanes;
+    private volatile boolean verticalOnly;
     private boolean depthSupported;
     private float downX, downY;
     private boolean multiTouch;
     private static final int MAX_AVAILABILITY_RETRIES = 6;
     private static final String AR_PRIVACY_URL = "https://policies.google.com/privacy";
     private final CopyOnWriteArrayList<PlacedLabel> labels = new CopyOnWriteArrayList<>();
+    private SharedPreferences stability;
+    private int recordedVertical = -1, recordedOther = -1;
+    private String stabilityMode = "Kaikki", stabilityHit = "Ei osumaa";
+    private String recordedTracking, recordedStatus;
+    private final Object stabilityLock = new Object();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        stability = getSharedPreferences("ng_stability", MODE_PRIVATE);
+        stability.edit().remove("ar_status").remove("ar_hit").remove("ar_depth").remove("ar_tracking").remove("ar_vertical").remove("ar_other").apply();
+        recordStatus("ARCore käynnistyy…");
+        recordTracking("Odottaa ensilukkoa");
+        recordHit("Ei osumaa");
         root = new FrameLayout(this);
         surface = new GLSurfaceView(this);
         surface.setEGLContextClientVersion(2);
@@ -101,15 +113,23 @@ public class ArCoreActivity extends AppCompatActivity {
         capability.setBackgroundColor(0xD9152928);
         capability.setPadding(dp(10), dp(5), dp(10), dp(5));
         Button planes = chip("Pinnat: pois");
+        Button mode = chip("Tila: Kaikki");
         planes.setOnClickListener(v -> {
             showPlanes = !showPlanes;
             planeOverlay.setVisibility(showPlanes ? View.VISIBLE : View.GONE);
             planes.setText(showPlanes ? "Pinnat: päällä" : "Pinnat: pois");
         });
+        mode.setOnClickListener(v -> {
+            verticalOnly = !verticalOnly;
+            mode.setText(verticalOnly ? "Tila: Seinä" : "Tila: Kaikki");
+            renderer.clearPendingTap();
+            recordMode(verticalOnly ? "Seinä" : "Kaikki");
+        });
         LinearLayout featureRow = new LinearLayout(this);
         featureRow.setOrientation(LinearLayout.HORIZONTAL);
         featureRow.setGravity(Gravity.CENTER_VERTICAL);
         featureRow.addView(capability, new LinearLayout.LayoutParams(0, -2, 1));
+        featureRow.addView(mode, new LinearLayout.LayoutParams(-2, -2));
         featureRow.addView(planes, new LinearLayout.LayoutParams(-2, -2));
         topControls.addView(featureRow, new LinearLayout.LayoutParams(-1, -2));
         root.addView(topControls, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
@@ -138,7 +158,14 @@ public class ArCoreActivity extends AppCompatActivity {
         background.setColor(0xD9152928); background.setCornerRadius(dp(14));
         button.setBackground(background); return button;
     }
-    private void setStatus(String text) { runOnUiThread(() -> { if (!isFinishing() && status != null) status.setText(text); }); }
+    private void setStatus(String text) { recordStatus(text); runOnUiThread(() -> { if (!isFinishing() && status != null) status.setText(text); }); }
+    private void recordStatus(String text) { if (text.equals(recordedStatus)) return; recordedStatus = text; if (stability != null) stability.edit().putString("ar_status", text).apply(); }
+    private void recordTracking(String text) { if (text.equals(recordedTracking)) return; recordedTracking = text; if (stability != null) stability.edit().putString("ar_tracking", text).apply(); }
+    private void recordHit(String text) { synchronized (stabilityLock) { stabilityHit = text; persistHit(); } }
+    private void recordMode(String text) { synchronized (stabilityLock) { stabilityMode = text; stabilityHit = "Ei osumaa"; persistHit(); } }
+    private void persistHit() { if (stability != null) stability.edit().putString("ar_hit", "Tila: " + stabilityMode + "; " + stabilityHit).apply(); }
+    private void recordDepth(boolean supported) { if (stability != null) stability.edit().putString("ar_depth", supported ? "Syvyystuki saatavilla, ei käytössä" : "Syvyystuki ei saatavilla").apply(); }
+    private void recordCounts(int vertical, int other) { if (vertical == recordedVertical && other == recordedOther) return; recordedVertical = vertical; recordedOther = other; if (stability != null) stability.edit().putInt("ar_vertical", vertical).putInt("ar_other", other).apply(); }
 
     private class PlaneOverlayView extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -185,7 +212,7 @@ public class ArCoreActivity extends AppCompatActivity {
                 config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL); created.configure(config); session = created;
                 try { depthSupported = created.isDepthModeSupported(Config.DepthMode.AUTOMATIC); }
                 catch (RuntimeException ignored) { depthSupported = false; }
-                setStatus("ARCore valmis. Syvyystuki: " + (depthSupported ? "kyllä" : "ei") + ".");
+                setStatus("ARCore valmis. Syvyystuki: " + (depthSupported ? "kyllä" : "ei") + "."); recordDepth(depthSupported);
                 capability.setText("Syvyystuki: " + (depthSupported ? "kyllä" : "ei") + " · ei käytössä");
             }
             if (resumed) resumeSession();
@@ -197,19 +224,71 @@ public class ArCoreActivity extends AppCompatActivity {
         catch (CameraNotAvailableException e) { fallback("Kamera ei ole saatavilla ARCorelle. CameraX-esikatselu jatkuu."); }
     }
 
-    private void fallback(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); finish(); }
+    private void fallback(String message) { recordStatus(message); Toast.makeText(this, message, Toast.LENGTH_LONG).show(); finish(); }
     @Override protected void onResume() { super.onResume(); resumed=true; planeOverlay.setVisibility(showPlanes?View.VISIBLE:View.GONE); ensureSession(); }
     @Override protected void onPause() { resumed=false; renderer.clearPendingTap(); renderer.hideLabels(); planeOverlay.setVisibility(View.GONE); if(session!=null) { surface.onPause(); renderer.setSession(null); session.pause(); } super.onPause(); }
     @Override protected void onDestroy() { resumed=false; if(session!=null) { renderer.setSession(null); session.close(); session=null; } super.onDestroy(); }
 
-    private void askName(Anchor anchor){ if(!resumed||isFinishing()||(android.os.Build.VERSION.SDK_INT>=17&&isDestroyed())){anchor.detach();return;} EditText input=new EditText(this); input.setHint("Esim. Ovi"); input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)}); new AlertDialog.Builder(this).setTitle("Nimeä paikallinen ankkuri").setView(input).setNegativeButton("Peruuta",(d,w)->anchor.detach()).setPositiveButton("Tallenna",(d,w)->{String n=input.getText().toString().trim(); if(n.isEmpty()){anchor.detach();return;} TextView label=new TextView(this); label.setText(n);label.setTextColor(Color.WHITE);label.setTextSize(15);GradientDrawable labelBackground=new GradientDrawable();labelBackground.setColor(0xD9152928);labelBackground.setCornerRadius(dp(12));labelBackground.setStroke(dp(1),0xFF9CF4C7);label.setBackground(labelBackground);label.setPadding(dp(10),dp(6),dp(10),dp(6));label.setOnClickListener(v->editLabel(findLabel(label)));root.addView(label,new FrameLayout.LayoutParams(-2,-2));labels.add(new PlacedLabel(anchor,label));renderer.temporaryStatus("Nimilappu "+n+" kiinnitettiin paikalliseen ankkuriin.");}).show(); }
+    private void askName(Anchor anchor) {
+        if (!resumed || isFinishing() || (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed())) {
+            cancelPendingAnchor(anchor);
+            return;
+        }
+        EditText input = new EditText(this);
+        input.setHint("Esim. Ovi");
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
+        final boolean[] resolved = {false};
+        Runnable cancel = () -> {
+            if (resolved[0]) return;
+            resolved[0] = true;
+            cancelPendingAnchor(anchor);
+        };
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Nimeä paikallinen ankkuri")
+                .setView(input)
+                .setNegativeButton("Peruuta", (d, w) -> cancel.run())
+                .setPositiveButton("Tallenna", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty() || !resumed || isFinishing()) {
+                cancel.run();
+                dialog.dismiss();
+                return;
+            }
+            resolved[0] = true;
+            TextView label = new TextView(this);
+            label.setText(name);
+            label.setTextColor(Color.WHITE);
+            label.setTextSize(15);
+            GradientDrawable labelBackground = new GradientDrawable();
+            labelBackground.setColor(0xD9152928);
+            labelBackground.setCornerRadius(dp(12));
+            labelBackground.setStroke(dp(1), 0xFF9CF4C7);
+            label.setBackground(labelBackground);
+            label.setPadding(dp(10), dp(6), dp(10), dp(6));
+            label.setOnClickListener(v2 -> editLabel(findLabel(label)));
+            root.addView(label, new FrameLayout.LayoutParams(-2, -2));
+            labels.add(new PlacedLabel(anchor, label));
+            renderer.temporaryStatus("Nimilappu kiinnitettiin paikalliseen ankkuriin.");
+            recordHit("Nimilappu kiinnitetty");
+            dialog.dismiss();
+        }));
+        dialog.setOnCancelListener(ignored -> cancel.run());
+        dialog.show();
+    }
+    private void cancelPendingAnchor(Anchor anchor) {
+        anchor.detach();
+        recordHit("Nimilapun nimeäminen peruutettiin");
+        renderer.temporaryStatus("Nimilapun nimeäminen peruutettiin.");
+    }
     private PlacedLabel findLabel(TextView view){for(PlacedLabel label:labels)if(label.view==view)return label;return null;}
     private void editLabel(PlacedLabel placed){if(placed==null)return;EditText input=new EditText(this);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});input.setText(placed.view.getText());new AlertDialog.Builder(this).setTitle("Muokkaa nimilappua").setView(input).setNegativeButton("Poista",(d,w)->{placed.anchor.detach();root.removeView(placed.view);labels.remove(placed);}).setPositiveButton("Tallenna",(d,w)->{String name=input.getText().toString().trim();if(!name.isEmpty())placed.view.setText(name);}).show();}
     private class PlacedLabel { Anchor anchor; TextView view; PlacedLabel(Anchor a,TextView v){anchor=a;view=v;} }
 
     private class ArRenderer implements GLSurfaceView.Renderer {
         private volatile Session activeSession; private volatile boolean textureNeedsRebind=true; private volatile float tapX=Float.NaN,tapY=Float.NaN;
-        int texture; int program; boolean textureBound; FloatBuffer quad,texCoords; float[] ndc={-1,-1,1,-1,-1,1,1,1}; String lastStatus; long temporaryStatusUntil; int totalPlaneCount; int verticalPlaneCount;
+        int texture; int program; boolean textureBound; boolean hasTrackingLock; FloatBuffer quad,texCoords; float[] ndc={-1,-1,1,-1,-1,1,1,1}; String lastStatus; long temporaryStatusUntil; int totalPlaneCount; int verticalPlaneCount; int framesSincePlaneCount;
         void setSession(Session value){activeSession=value;textureNeedsRebind=true;}
         void requestTextureRebind(){textureNeedsRebind=true;}
         void queueHitTest(float x,float y){tapX=x;tapY=y;}
@@ -243,15 +322,33 @@ public class ArCoreActivity extends AppCompatActivity {
                 Frame frame = current.update();
                 if (frame.getCamera().getTrackingState() != com.google.ar.core.TrackingState.TRACKING) {
                     clearPendingTap();
-                    updateStatus("Seuranta katosi (" + finnishTrackingReason(frame.getCamera()) + "). Palaa näkyvälle pinnalle.");
+                    String reason = finnishTrackingReason(frame.getCamera());
+                    if (hasTrackingLock) {
+                        recordTracking(reason);
+                        updateStatus("Seuranta katosi (" + reason + "). Palaa näkyvälle pinnalle.");
+                    } else {
+                        recordTracking("Odottaa ensilukkoa");
+                        updateStatus("Seuranta käynnistyy. Liiku hitaasti ja pidä näkyvä pinta kuvassa.");
+                    }
+                    totalPlaneCount=0;
+                    verticalPlaneCount=0;
+                    recordCounts(0, 0);
                     hideLabels();
                 } else {
+                    hasTrackingLock=true;
+                    updatePlaneOverlay(current, frame);
                     performQueuedHitTest(frame);
                     projectLabels(frame);
-                    updatePlaneOverlay(current, frame);
-                    String message = totalPlaneCount > 0
-                            ? "Seuranta valmis. Pystypintoja: " + verticalPlaneCount + ", muita pintoja: " + (totalPlaneCount - verticalPlaneCount) + "."
-                            : "Seuranta valmis. Etsitään pintoja…";
+                    String message;
+                    if (verticalOnly && verticalPlaneCount == 0) {
+                        message = "Pystypintaa ei ole vielä kartoitettu. Liiku hitaasti sivuttain ovenkarmia kohti ja vältä täysin tyhjää seinää.";
+                    } else if (totalPlaneCount > 0) {
+                        message = "Seuranta valmis. Pystypintoja: " + verticalPlaneCount
+                                + ", muita pintoja: " + (totalPlaneCount - verticalPlaneCount) + ".";
+                    } else {
+                        message = "Seuranta valmis. Etsitään pintoja…";
+                    }
+                    recordTracking("Seuranta toimii");
                     updateStatus(message);
                 }
                 float[] transformed = new float[8];
@@ -266,21 +363,70 @@ public class ArCoreActivity extends AppCompatActivity {
             }
         }
         private String finnishTrackingReason(com.google.ar.core.Camera camera){String reason=String.valueOf(camera.getTrackingFailureReason());if(reason.contains("INSUFFICIENT_LIGHT"))return "valo ei riitä";if(reason.contains("EXCESSIVE_MOTION"))return "liike on liian voimakasta";if(reason.contains("INSUFFICIENT_FEATURES"))return "pinnassa ei ole tarpeeksi yksityiskohtia";if(reason.contains("CAMERA_UNAVAILABLE"))return "kamera ei ole käytettävissä";return "seuranta ei ole valmis";}
-        private void updateStatus(String value){if(System.currentTimeMillis()<temporaryStatusUntil)return;if(value.equals(lastStatus))return;lastStatus=value;setStatus(value);}
-        private void temporaryStatus(String value){temporaryStatusUntil=System.currentTimeMillis()+3000L;lastStatus=value;setStatus(value);}
+        private void updateStatus(String value){if(System.currentTimeMillis()<temporaryStatusUntil)return;if(value.equals(lastStatus))return;lastStatus=value;recordStatus(value);setStatus(value);}
+        private void temporaryStatus(String value){temporaryStatusUntil=System.currentTimeMillis()+3000L;lastStatus=value;recordStatus(value);setStatus(value);}
         private void hideLabels(){synchronized(labels){for(PlacedLabel p:labels)p.view.post(()->p.view.setVisibility(View.INVISIBLE));}planeOverlay.clear();}
-        private void performQueuedHitTest(Frame frame){float x=tapX,y=tapY;if(Float.isNaN(x)||Float.isNaN(y))return;tapX=Float.NaN;tapY=Float.NaN;for(HitResult hit:frame.hitTest(x,y)){if(hit.getTrackable() instanceof Plane){Plane plane=(Plane)hit.getTrackable();if(plane.getTrackingState()==com.google.ar.core.TrackingState.TRACKING&&plane.isPoseInPolygon(hit.getHitPose())){Anchor anchor=hit.createAnchor();temporaryStatus("Nimilapun paikka löytyi. Anna sille nimi.");runOnUiThread(()->askName(anchor));return;}}}temporaryStatus("Pintaa ei voitu ankkuroida. Osoita seinää tai ovea uudelleen.");runOnUiThread(()->Toast.makeText(ArCoreActivity.this,"Pintaa ei voitu ankkuroida. Osoita seinää tai ovea uudelleen.",Toast.LENGTH_SHORT).show());}
+        private void performQueuedHitTest(Frame frame){
+            float x=tapX, y=tapY;
+            if(Float.isNaN(x) || Float.isNaN(y)) return;
+            tapX=Float.NaN; tapY=Float.NaN;
+
+            List<HitResult> planeHits=new ArrayList<>();
+            List<ArPlaneSelection.Candidate> candidates=new ArrayList<>();
+            for(HitResult hit:frame.hitTest(x,y)){
+                if(!(hit.getTrackable() instanceof Plane)) continue;
+                Plane plane=(Plane)hit.getTrackable();
+                boolean subsumed=plane.getSubsumedBy()!=null;
+                boolean tracked=plane.getTrackingState()==com.google.ar.core.TrackingState.TRACKING;
+                boolean inside=tracked && !subsumed && plane.isPoseInPolygon(hit.getHitPose());
+                planeHits.add(hit);
+                candidates.add(new ArPlaneSelection.Candidate(tracked,subsumed,inside,plane.getType()==Plane.Type.VERTICAL));
+            }
+
+            ArPlaneSelection.Decision decision=ArPlaneSelection.choose(verticalOnly,verticalPlaneCount,candidates);
+            if(decision.result==ArPlaneSelection.Result.ACCEPTED){
+                Anchor anchor=planeHits.get(decision.candidateIndex).createAnchor();
+                recordHit("Pinta valittu");
+                temporaryStatus("Nimilapun paikka löytyi. Anna sille nimi.");
+                runOnUiThread(()->askName(anchor));
+                return;
+            }
+            String message;
+            if(decision.result==ArPlaneSelection.Result.CLOSER_NON_VERTICAL){
+                message="Lähempi kartoitettu pinta ei ole seinä. Siirry hieman sivuun ovenkarmia kohti.";
+                recordHit("Lähempi pinta ei ollut seinä");
+            } else if(decision.result==ArPlaneSelection.Result.NO_VERTICAL_MAPPED){
+                message="Pystypintaa ei ole vielä kartoitettu. Liiku hitaasti sivuttain ovenkarmia kohti ja vältä täysin tyhjää seinää.";
+                recordHit("Pystypintaa ei ole kartoitettu");
+            } else if(decision.result==ArPlaneSelection.Result.OUTSIDE_POLYGON){
+                message="Napautus osui pinnan ulkopuolelle. Napauta näkyvää seinä- tai ovipintaa.";
+                recordHit("Napautus pinnan ulkopuolelle");
+            } else {
+                message="Pintaa ei voitu ankkuroida. Osoita näkyvää seinä- tai ovipintaa uudelleen.";
+                recordHit("Ei kelvollista pintaa");
+            }
+            temporaryStatus(message);
+            runOnUiThread(()->Toast.makeText(ArCoreActivity.this,message,Toast.LENGTH_SHORT).show());
+        }
         private int updatePlaneOverlay(Session current, Frame frame){
-            totalPlaneCount=0; verticalPlaneCount=0;
             boolean drawPlanes=showPlanes;
+            boolean wallMode=verticalOnly;
+            if(!drawPlanes && ++framesSincePlaneCount<8) return 0;
+            framesSincePlaneCount=0;
+            totalPlaneCount=0; verticalPlaneCount=0;
             List<float[]> next=drawPlanes?new ArrayList<>():Collections.emptyList(); int count=0;
-            float[] view=new float[16],projection=new float[16],viewProjection=new float[16];
-            frame.getCamera().getViewMatrix(view,0); frame.getCamera().getProjectionMatrix(projection,0,.1f,100f);
-            android.opengl.Matrix.multiplyMM(viewProjection,0,projection,0,view,0);
+            float[] viewProjection=null;
+            if(drawPlanes){
+                float[] view=new float[16],projection=new float[16];
+                frame.getCamera().getViewMatrix(view,0); frame.getCamera().getProjectionMatrix(projection,0,.1f,100f);
+                viewProjection=new float[16];
+                android.opengl.Matrix.multiplyMM(viewProjection,0,projection,0,view,0);
+            }
             for(Plane plane:current.getAllTrackables(Plane.class)){
                 if(plane.getTrackingState()!=com.google.ar.core.TrackingState.TRACKING || plane.getSubsumedBy()!=null) continue;
                 totalPlaneCount++; if(plane.getType()==Plane.Type.VERTICAL) verticalPlaneCount++;
                 if(!drawPlanes) continue;
+                if(wallMode && plane.getType()!=Plane.Type.VERTICAL) continue;
                 java.nio.FloatBuffer polygon=plane.getPolygon(); polygon.rewind();
                 List<float[]> clipVertices=new ArrayList<>();
                 while(polygon.remaining()>=2){
@@ -298,6 +444,7 @@ public class ArCoreActivity extends AppCompatActivity {
                 }
                 next.add(screenPoints); count++;
             }
+            recordCounts(verticalPlaneCount,totalPlaneCount-verticalPlaneCount);
             if(drawPlanes) planeOverlay.update(next); return count;
         }
         private List<float[]> clipNearPlane(List<float[]> input){

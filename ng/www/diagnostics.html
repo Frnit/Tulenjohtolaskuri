@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>TJ-L NG · Camera2-diagnostiikka · 1.4 alpha8</title>
+  <title>TJ-L NG · Camera2-diagnostiikka · 1.4 alpha9</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101512; color: #f0f4f0; }
     * { box-sizing: border-box; }
@@ -39,7 +39,7 @@
 </head>
 <body>
   <main>
-    <p class="eyebrow">TJ-L NG · 1.4 alpha8 · Android</p>
+    <p class="eyebrow">TJ-L NG · 1.4 alpha9 · Android</p>
     <h1>Camera2-diagnostiikka</h1>
     <p class="intro">Tämä näkymä lukee Androidin Camera2-rajapinnan ilmoittamat kameran ominaisuudet. Se ei avaa kameraa, ota kuvaa, tallenna videota tai lähetä tietoja verkkoon.</p>
     <div class="toolbar">
@@ -51,7 +51,7 @@
     <p id="status" class="status" role="status" aria-live="polite">Kameradiagnoosi käynnistyy…</p>
     <p id="copy-status" class="copy-status" role="status" aria-live="polite" hidden></p>
     <textarea id="copy-fallback" aria-label="Kopioitava raportti" hidden readonly></textarea>
-    <label for="report-preview">Raportin esikatselu (täsmälleen kopioitava sisältö)</label>
+    <label for="report-preview">Yhteensopivuus- ja virheraportin esikatselu (täsmälleen kopioitava sisältö)</label>
     <textarea id="report-preview" aria-label="Raportin esikatselu" readonly></textarea>
     <p class="note">Lähde: laitteen ilmoittamat Camera2-ominaisuudet. <strong>Ei saatavilla</strong> tarkoittaa, ettei laite tai rajapinta ilmoittanut arvoa; arvoa ei päätellä. Jos lisätieto vaatii luvan, käytä painiketta <strong>Salli kameratietojen luku</strong>.</p>
     <section class="section" aria-labelledby="device-heading">
@@ -136,9 +136,72 @@
         ], camera.status === 'unavailable' ? 'muted' : ''));
       });
     }
+    function settingsSnapshot() {
+      try {
+        const value = JSON.parse(localStorage.getItem('ng.ui.03') || '{}');
+        return ['theme', 'font', 'brightness', 'brand', 'left'].reduce((out, key) => {
+          if (Object.prototype.hasOwnProperty.call(value, key)) out[key] = value[key];
+          return out;
+        }, {});
+      } catch (error) { return {}; }
+    }
+    function reportValue(value) { return value === undefined || value === null || value === '' ? 'ei ilmoitettu' : String(value); }
+    function reportDate(value) {
+      const date = Number(value);
+      return Number.isFinite(date) && date > 0 ? new Date(date).toLocaleString('fi-FI') : 'ei ilmoitettu';
+    }
+    function reportStatus(value) {
+      return ({
+        supported_installed: 'tuettu ja asennettu', supported_not_installed: 'tuettu, palvelu puuttuu',
+        unsupported: 'ei tuettu', unsupported_device_not_capable: 'laite ei tue ARCorea',
+        supported_apk_too_old: 'ARCore päivitettävä', unknown_checking: 'tarkistus kesken',
+        unknown_timed_out: 'tarkistus aikakatkaistiin', unknown_error: 'tarkistus epäonnistui',
+        transient: 'tarkistus kesken', check_failed: 'tarkistus epäonnistui',
+        tracking: 'seuranta käynnissä', paused: 'seuranta tauolla', stopped: 'seuranta pysähtynyt',
+        plane: 'pinta löytyi', open: 'kamera avoinna', closed: 'kamera suljettu',
+        STARTING: 'käynnistyy', STREAMING: 'kuvaus käynnissä', ERROR: 'virhe',
+        STOPPED: 'pysähtynyt', PERMISSION_DENIED: 'kameralupa puuttuu'
+      }[value] || reportValue(value));
+    }
+    function settingsText(settings) {
+      const theme = ({dark: 'tumma', light: 'vaalea', contrast: 'suuri kontrasti'}[settings.theme] || reportValue(settings.theme));
+      const items = [];
+      if (settings.theme !== undefined) items.push(`teema ${theme}`);
+      if (settings.font !== undefined) items.push(`tekstikoko ${settings.font}`);
+      if (settings.brightness !== undefined) items.push(`kirkkaus ${settings.brightness}`);
+      if (settings.brand !== undefined) items.push(settings.brand ? 'sovelluksen nimi näkyvissä' : 'sovelluksen nimi piilotettu');
+      if (settings.left !== undefined) items.push(settings.left ? 'valikko vasemmalla' : 'valikko oikealla');
+      return items.length ? items.join(', ') : 'ei tallennettu';
+    }
+    function stabilityText(data) {
+      const state = data?.stability || {};
+      const memory = state.memory || {};
+      const settings = settingsSnapshot();
+      return ['', 'Paikallinen yhteensopivuus- ja virhetila:',
+        `  Tilaotoksen aika: ${reportDate(state.capturedAt)}`,
+        `  ARCore-saatavuus: ${reportStatus(state.arAvailability)}`,
+        `  AR-tila: ${reportStatus(state.arStatus)}`,
+        `  AR-seuranta: ${reportStatus(state.arTracking)}`,
+        `  AR-osuma: ${reportStatus(state.arHit)}`,
+        `  AR-syvyys: ${reportStatus(state.arDepth)}`,
+        `  AR-pystypinnat: ${reportValue(state.arVertical)}`,
+        `  AR-muut pinnat: ${reportValue(state.arOther)}`,
+        `  Kamera-tila: ${reportStatus(state.cameraStatus)}`,
+        `  Kameran viimeisin virhe: ${reportValue(state.cameraError)}`,
+        `  Kameran käynnistysaika: ${state.cameraStartMs === undefined ? 'ei ilmoitettu' : `${state.cameraStartMs} ms`}`,
+        `  Sovelluksen heap käytössä: ${reportValue(memory.appHeapUsedBytes)} tavua`,
+        `  Sovelluksen heap varattu: ${reportValue(memory.appHeapAllocatedBytes)} tavua`,
+        `  Sovelluksen heap-raja: ${reportValue(memory.appHeapMaxBytes)} tavua`,
+        `  Laitteen vapaa muisti: ${reportValue(memory.deviceAvailableBytes)} tavua`,
+        `  Laite vähissä muistissa: ${memory.deviceLowMemory === true ? 'kyllä' : (memory.deviceLowMemory === false ? 'ei' : 'ei ilmoitettu')}`,
+        `  Yhteys: ${navigator.onLine ? 'verkkoyhteys havaittu' : 'offline-tila'}`,
+        `  Asetukset: ${settingsText(settings)}`,
+        '  Tapahtumatulkinta: nykyinen prosessitila ja viimeisin paikallinen arvo; vanha tapahtuma voi olla edelliseltä istunnolta, eikä puuttuva arvo tarkoita onnistumista.'];
+    }
     function reportText(data) {
       const lines = ['TJ-L NG – Camera2-diagnostiikka', `Sovellusversio: ${text(data?.appVersionName)} (build ${text(data?.appVersionCode)})`, `Tila: ${statusCopy(data)}`, `Lupa: ${text(data?.permissionState)}`, `Laite: ${text(data?.device?.manufacturer)} ${text(data?.device?.model)}`, `Android: ${text(data?.device?.androidVersion)} (API ${text(data?.device?.sdk)})`, 'Lähde: laitteen ilmoittamat ominaisuudet; ei live-kuvaa.'];
       (data?.cameras || []).forEach((camera) => lines.push('', `Kamera ${text(camera.id)}:`, `  Suunta: ${facingLabel(camera.facing)}`, `  Kameran tukitaso: ${text(camera.hardwareLevel)}`, `  Sensorikoko: ${size(camera.physicalSensorSizeMm, ' mm')}`, `  Kennon pikselit: ${size(camera.pixelArray, ' px')}`, `  Polttovälit: ${list(camera.focalLengthsMm, (v) => `${number(v)} mm`)}`, `  Aukot: ${list(camera.apertures, (v) => `f/${number(v)}`)}`, `  Zoom: ${range(camera.zoomRange, '×')}`, `  Videoresoluutiot: ${list(camera.videoResolutions, (v) => size(v, ' px'))}`, `  FPS: ${ranges(camera.frameRateRanges)}`, `  Fyysisten kameroiden tunnukset: ${list(camera.physicalIds)}`, `  Puuttuvat kentät: ${list(camera.missingFields)}`, `  Virheluokka: ${camera.errorType === 'permission' ? 'lupa puuttuu' : (camera.errorType === 'read' ? 'lukuvirhe' : 'ei virhettä')}`));
+      lines.push(...stabilityText(data));
       return lines.join('\n');
     }
     async function copyReport() {

@@ -9,6 +9,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
@@ -22,6 +23,8 @@ import android.text.InputFilter;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.FrameLayout;
+
+import java.lang.ref.WeakReference;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -57,7 +60,10 @@ public class CameraPreviewActivity extends AppCompatActivity {
     private Camera boundCamera;
     private CameraControl cameraControl;
     private Observer<CameraState> cameraStateObserver;
+    private Observer<PreviewView.StreamState> previewStreamObserver;
     private long lifecycleGeneration;
+    private long cameraStartElapsed;
+    private boolean streamingRecorded;
     private boolean active;
     private FrameLayout overlay;
     private View bottomControls;
@@ -69,10 +75,18 @@ public class CameraPreviewActivity extends AppCompatActivity {
     private final java.util.List<TextView> labels = new java.util.ArrayList<>();
     private TextView zoomIndicator;
     private long feedbackGeneration;
+    private static volatile WeakReference<CameraPreviewActivity> currentPreview = new WeakReference<>(null);
+
+    static boolean isPreviewOpen() {
+        CameraPreviewActivity current = currentPreview.get();
+        return current != null && !current.isFinishing() && !current.isDestroyed();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        currentPreview = new WeakReference<>(this);
+        CameraPreviewPlugin.previewStarted();
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         overlayPrefs = getSharedPreferences("camera_overlay", MODE_PRIVATE);
 
@@ -147,7 +161,7 @@ public class CameraPreviewActivity extends AppCompatActivity {
         final GestureDetector gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent event) { return true; }
             @Override public boolean onSingleTapConfirmed(MotionEvent event) { if (!multiTouch[0]) focusAt(event.getX(), event.getY()); return true; }
-            @Override public void onLongPress(MotionEvent event) { if (!multiTouch[0] && !doubleTap[0]) addLabel(null, event.getX(), event.getY()); }
+            @Override public void onLongPress(MotionEvent event) { if (active && !multiTouch[0] && !doubleTap[0]) addLabel(null, event.getX(), event.getY()); }
             @Override public boolean onDoubleTap(MotionEvent event) { if (!multiTouch[0]) { doubleTap[0] = true; resetZoom(); } return true; }
         });
         final ScaleGestureDetector scaleDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -362,11 +376,27 @@ public class CameraPreviewActivity extends AppCompatActivity {
         active = false;
         lifecycleGeneration++;
         unbindPreview();
+        String status = getSharedPreferences("ng_stability", MODE_PRIVATE).getString("camera_status", null);
+        if (!"ERROR".equals(status) && !"PERMISSION_DENIED".equals(status)) recordStatus("STOPPED", null);
         super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        active = false;
+        lifecycleGeneration++;
+        unbindPreview();
+        cancelDelayedUi();
+        if (currentPreview.get() == this) currentPreview = new WeakReference<>(null);
+        super.onDestroy();
     }
 
     private void bindPreview() {
         final long generation = ++lifecycleGeneration;
+        cameraStartElapsed = SystemClock.elapsedRealtime();
+        streamingRecorded = false;
+        getSharedPreferences("ng_stability", MODE_PRIVATE).edit().remove("camera_start_ms").apply();
+        recordStatus("STARTING", null);
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) {
             showError("Kameralupa ei ole käytettävissä. Sulje näkymä ja salli lupa Kamerasta.");
@@ -391,11 +421,23 @@ public class CameraPreviewActivity extends AppCompatActivity {
                 boundPreview = preview;
                 boundCamera = camera;
                 cameraControl = camera.getCameraControl();
+                previewStreamObserver = streamState -> {
+                    if (!active || generation != lifecycleGeneration) return;
+                    if (streamState == PreviewView.StreamState.STREAMING) {
+                        if (!streamingRecorded) {
+                            streamingRecorded = true;
+                            int elapsed = (int) Math.min(Integer.MAX_VALUE,
+                                    Math.max(0L, SystemClock.elapsedRealtime() - cameraStartElapsed));
+                            recordStartMs(elapsed);
+                        }
+                        recordStatus("STREAMING", null);
+                        clearError();
+                    }
+                };
+                previewView.getPreviewStreamState().observe(this, previewStreamObserver);
                 cameraStateObserver = state -> {
                     if (!active || generation != lifecycleGeneration) return;
-                    if (state.getType() == CameraState.Type.OPEN) {
-                        clearError();
-                    } else if (state.getError() != null) {
+                    if (state.getError() != null) {
                         showError("Kameraa ei voitu avata. Tarkista lupa ja yritä uudelleen.");
                     }
                 };
@@ -409,6 +451,11 @@ public class CameraPreviewActivity extends AppCompatActivity {
     }
 
     private void unbindPreview() {
+        cancelDelayedUi();
+        if (previewStreamObserver != null) {
+            previewView.getPreviewStreamState().removeObserver(previewStreamObserver);
+            previewStreamObserver = null;
+        }
         if (boundCamera != null && cameraStateObserver != null) {
             boundCamera.getCameraInfo().getCameraState().removeObserver(cameraStateObserver);
             cameraStateObserver = null;
@@ -421,7 +468,34 @@ public class CameraPreviewActivity extends AppCompatActivity {
         cameraControl = null;
     }
 
+    private void cancelDelayedUi() {
+        if (statusView != null) statusView.removeCallbacks(hideFeedbackRunnable);
+        if (zoomIndicator != null) zoomIndicator.removeCallbacks(hideZoomRunnable);
+        feedbackGeneration = lifecycleGeneration;
+    }
+
+    private void recordStatus(String status, String error) {
+        SharedPreferences prefs = getSharedPreferences("ng_stability", MODE_PRIVATE);
+        String oldStatus = prefs.getString("camera_status", null);
+        String oldError = prefs.getString("camera_error", null);
+        if ((status == null ? oldStatus != null : !status.equals(oldStatus))
+                || (error == null ? oldError != null : !error.equals(oldError))) {
+            SharedPreferences.Editor edit = prefs.edit();
+            if (status == null) edit.remove("camera_status"); else edit.putString("camera_status", status);
+            if (error == null) edit.remove("camera_error"); else edit.putString("camera_error", error);
+            edit.apply();
+        }
+    }
+
+    private void recordStartMs(int elapsed) {
+        SharedPreferences prefs = getSharedPreferences("ng_stability", MODE_PRIVATE);
+        if (prefs.getInt("camera_start_ms", Integer.MIN_VALUE) != elapsed) {
+            prefs.edit().putInt("camera_start_ms", elapsed).apply();
+        }
+    }
+
     private void showError(String message) {
+        recordStatus("ERROR", message);
         statusView.removeCallbacks(hideFeedbackRunnable);
         zoomIndicator.removeCallbacks(hideZoomRunnable);
         zoomIndicator.setVisibility(View.GONE);
@@ -431,6 +505,7 @@ public class CameraPreviewActivity extends AppCompatActivity {
     }
 
     private void clearError() {
+        recordStatus("STREAMING", null);
         statusView.setVisibility(View.GONE);
         retryButton.setVisibility(View.GONE);
     }

@@ -2,6 +2,7 @@ package fi.frnit.tulenjohtolaskuri.ng;
 
 import android.Manifest;
 import android.content.Context;
+import android.app.ActivityManager;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -29,6 +30,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.List;
 import org.json.JSONObject;
+import com.google.ar.core.ArCoreApk;
 
 @CapacitorPlugin(
         name = "CameraDiagnostics",
@@ -74,6 +76,7 @@ public class CameraDiagnosticsPlugin extends Plugin {
         result.put("permissionState", permissionStateName());
         result.put("source", "Android Camera2 -laitteen ilmoittamat ominaisuudet");
         result.put("liveCapture", false);
+        result.put("stability", readStabilitySnapshot());
 
         try {
             PackageInfo packageInfo = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
@@ -152,6 +155,45 @@ public class CameraDiagnosticsPlugin extends Plugin {
             result.put("cameraCount", 0);
         }
         call.resolve(result);
+    }
+
+    private JSObject readStabilitySnapshot() {
+        JSObject snapshot = new JSObject();
+        snapshot.put("capturedAt", System.currentTimeMillis());
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences("ng_stability", Context.MODE_PRIVATE);
+        putStringIfPresent(snapshot, "arStatus", prefs.getString("ar_status", null));
+        putStringIfPresent(snapshot, "arHit", prefs.getString("ar_hit", null));
+        putStringIfPresent(snapshot, "arDepth", prefs.getString("ar_depth", null));
+        putStringIfPresent(snapshot, "arTracking", prefs.getString("ar_tracking", null));
+        putStringIfPresent(snapshot, "cameraStatus", prefs.getString("camera_status", null));
+        putStringIfPresent(snapshot, "cameraError", prefs.getString("camera_error", null));
+        if (prefs.contains("ar_vertical")) snapshot.put("arVertical", prefs.getInt("ar_vertical", 0));
+        if (prefs.contains("ar_other")) snapshot.put("arOther", prefs.getInt("ar_other", 0));
+        if (prefs.contains("camera_start_ms")) snapshot.put("cameraStartMs", prefs.getInt("camera_start_ms", 0));
+        ActivityManager.MemoryInfo memoryInfo = new ActivityManager.MemoryInfo();
+        ActivityManager activityManager = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+        if (activityManager != null) activityManager.getMemoryInfo(memoryInfo);
+        Runtime runtime = Runtime.getRuntime();
+        JSObject memory = new JSObject();
+        memory.put("appHeapUsedBytes", runtime.totalMemory() - runtime.freeMemory());
+        memory.put("appHeapAllocatedBytes", runtime.totalMemory());
+        memory.put("appHeapMaxBytes", runtime.maxMemory());
+        memory.put("deviceAvailableBytes", memoryInfo.availMem);
+        memory.put("deviceLowMemory", memoryInfo.lowMemory);
+        memory.put("deviceThresholdBytes", memoryInfo.threshold);
+        snapshot.put("memory", memory);
+        try {
+            ArCoreApk.Availability availability = ArCoreApk.getInstance().checkAvailability(getContext());
+            snapshot.put("arAvailability", availability == null ? "unknown" : availability.name().toLowerCase(Locale.US));
+        } catch (Exception exception) {
+            snapshot.put("arAvailability", "check_failed");
+        }
+        snapshot.put("snapshotKind", "current process and latest local events; previous events may be stale");
+        return snapshot;
+    }
+
+    private void putStringIfPresent(JSObject object, String key, String value) {
+        if (value != null && !value.trim().isEmpty()) object.put(key, value);
     }
 
     private JSObject readCamera(CameraManager manager, String cameraId) throws CameraAccessException {

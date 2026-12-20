@@ -64,11 +64,13 @@ test('@characterization NG camera diagnostics preview is the exact clipboard pay
     const denied = {status: 'permission_denied', permissionState: 'denied', device: {}, cameras: [], cameraCount: 0, message: 'Kameralupa puuttuu.'};
     const complete = {status: 'ok', permissionState: 'granted', appVersionName: '1.2', appVersionCode: 3,
       device: {manufacturer: 'TESTI', model: 'NG', androidVersion: '15', sdk: 35}, cameraCount: 1,
+      stability: {capturedAt: 123, arAvailability: 'supported_installed', arStatus: 'tracking', arTracking: 'tracking', arHit: 'plane', arDepth: 'unsupported', cameraStatus: 'ERROR', cameraError: 'Kameranäkymää ei voitu avata.', cameraStartMs: 214, arVertical: 2, arOther: 1, memory: {appHeapUsedBytes: 1200, appHeapAllocatedBytes: 2400, appHeapMaxBytes: 4800, deviceAvailableBytes: 9600, deviceLowMemory: false}},
       cameras: [{id: '0', status: 'reported', facing: 'back', hardwareLevel: 'full', missingFields: [],
         physicalSensorSizeMm: {width: 5.6, height: 4.2}, pixelArray: {width: 4000, height: 3000},
         focalLengthsMm: [4.1], apertures: [1.8], zoomRange: {min: 1, max: 4},
         videoResolutions: [{width: 1920, height: 1080}], frameRateRanges: [{min: 15, max: 30}], physicalIds: []}]};
     window.__copied = '';
+    window.localStorage.setItem('ng.ui.03', JSON.stringify({theme: 'dark', font: '18', brightness: 90, brand: true, left: false, token: 'SENSITIVE_TEST_VALUE'}));
     window.__setCameraMode = (next) => { mode = next; };
     Object.defineProperty(navigator, 'clipboard', {value: {writeText: async (value) => { window.__copied = value; }}});
     window.Capacitor = {Plugins: {CameraDiagnostics: {
@@ -80,9 +82,24 @@ test('@characterization NG camera diagnostics preview is the exact clipboard pay
   await page.goto('/ng/www/diagnostics.html');
   await expect(page.locator('#status')).toContainText('Kameralupaa ei myönnetty');
   await page.evaluate(() => window.__setCameraMode('complete'));
+  await page.context().setOffline(true);
   await page.getByRole('button', {name: 'Päivitä kameratiedot'}).click();
   await expect(page.locator('#status')).toContainText('Valmis');
   const preview = await page.locator('#report-preview').inputValue();
+  await expect(page.locator('#report-preview')).toHaveValue(/Paikallinen yhteensopivuus- ja virhetila/);
+  await expect(page.locator('#report-preview')).toHaveValue(/Tilaotoksen aika:/);
+  await expect(page.locator('#report-preview')).toHaveValue(/Yhteys: offline-tila/);
+  await expect(page.locator('#report-preview')).toHaveValue(/Asetukset:.*teema tumma/);
+  await expect(page.locator('#report-preview')).toHaveValue(/Asetukset:.*tekstikoko 18/);
+  await expect(page.locator('#report-preview')).toHaveValue(/Asetukset:.*kirkkaus 90/);
+  await expect(page.locator('#report-preview')).toHaveValue(/Asetukset:.*sovelluksen nimi näkyvissä/);
+  await expect(page.locator('#report-preview')).toHaveValue(/Asetukset:.*valikko oikealla/);
+  await expect(page.locator('#report-preview')).toHaveValue(/ARCore-saatavuus: tuettu ja asennettu/);
+  await expect(page.locator('#report-preview')).toHaveValue(/Kamera-tila: virhe/);
+  await expect(page.locator('#report-preview')).toHaveValue(/Kameran viimeisin virhe: Kameranäkymää ei voitu avata\./);
+  await expect(page.locator('#report-preview')).toHaveValue(/AR-pystypinnat: 2/);
+  await expect(page.locator('#report-preview')).toHaveValue(/Sovelluksen heap käytössä: 1200 tavua/);
+  await expect(page.locator('#report-preview')).not.toContainText('SENSITIVE_TEST_VALUE');
   await page.getByRole('button', {name: 'Kopioi raportti'}).click();
   await expect.poll(() => page.evaluate(() => window.__copied)).toBe(preview);
   await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
