@@ -100,7 +100,7 @@
       const messages = {
         ok: 'Valmis — kameran ilmoittamat ominaisuudet luettu.',
         partial: 'Osittaiset tiedot — jotkin arvot eivät olleet saatavilla.',
-        permission_required: 'Kameran lisätiedot vaativat luvan. Paina Päivitä ja salli lupa tarvittaessa.',
+        permission_required: 'Kameran lisätiedot vaativat luvan. Paina Salli kameratietojen luku.',
         permission_denied: 'Kameralupaa ei myönnetty; tiedot jäivät osittaisiksi. Jos lupa on estetty pysyvästi, salli se Androidin asetuksissa ja palaa sitten päivittämään.',
         unavailable: 'Camera2 ei ole saatavilla tässä ympäristössä.'
       };
@@ -110,9 +110,10 @@
       latestDiagnostics = data || null; copyButton.disabled = !data;
       const hasMissingFields = (data?.cameras || []).some((camera) => Array.isArray(camera.missingFields) && camera.missingFields.length);
       if (data?.status === 'ok' && hasMissingFields) data.status = 'partial';
+      if (data?.permissionState === 'denied' && data?.status !== 'unavailable') data.status = 'permission_denied';
       reportPreviewEl.value = data ? reportText(data) : '';
-      permissionButton.hidden = !['permission_required', 'prompt', 'prompt_with_rationale'].includes(data?.status)
-        && !['prompt', 'prompt_with_rationale'].includes(data?.permissionState);
+      permissionButton.hidden = data?.permissionState === 'denied' || (!['permission_required', 'prompt', 'prompt_with_rationale'].includes(data?.status)
+        && !['prompt', 'prompt_with_rationale'].includes(data?.permissionState));
       statusEl.dataset.tone = data?.status === 'ok' ? 'normal' : (data?.status === 'unavailable' ? 'error' : 'warning');
       statusEl.textContent = statusCopy(data);
       deviceEl.replaceChildren();
@@ -160,7 +161,7 @@
       refreshButton.disabled = true; statusEl.textContent = explicit ? 'Kameratietoja päivitetään…' : 'Kameradiagnoosi käynnistyy…';
       try { const result = await plugin[explicit ? 'refresh' : 'getDiagnostics'](); if (sequence === refreshSequence) renderDiagnostics(result); }
       catch (error) { if (sequence === refreshSequence) renderDiagnostics({ status: 'unavailable', permissionState: 'unknown', device: {}, cameras: [], cameraCount: 0, message: 'Kameratietoja ei voitu lukea tässä ympäristössä.' }); }
-      finally { if (sequence === refreshSequence) refreshButton.disabled = false; }
+      finally { if (sequence === refreshSequence) { refreshButton.disabled = false; permissionButton.disabled = false; } }
     }
     async function requestPermission() {
       if (!plugin?.requestPermission) return;
@@ -170,7 +171,7 @@
       statusEl.textContent = 'Kameraluparuutu avataan…';
       try { const result = await plugin.requestPermission(); if (sequence === refreshSequence) renderDiagnostics(result); }
       catch (error) { if (sequence === refreshSequence) renderDiagnostics({ status: 'permission_denied', permissionState: 'denied', device: {}, cameras: [], cameraCount: 0, message: 'Kameralupaa ei voitu käsitellä.' }); }
-      finally { if (sequence === refreshSequence) permissionButton.disabled = false; }
+      finally { if (sequence === refreshSequence) { refreshButton.disabled = false; permissionButton.disabled = false; } }
     }
     refreshButton.addEventListener('click', () => refreshDiagnostics(true));
     permissionButton.addEventListener('click', requestPermission);

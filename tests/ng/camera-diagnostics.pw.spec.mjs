@@ -88,3 +88,52 @@ test('@characterization NG camera diagnostics preview is the exact clipboard pay
   await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
   await expect(page.locator('#report-preview')).toHaveValue(preview);
 });
+
+test('@characterization NG camera diagnostics stays offline, labels read errors and retries to success', async ({page}) => {
+  await page.addInitScript(() => {
+    let failed = true;
+    const response = () => failed ? {status: 'partial', permissionState: 'granted', cameraCount: 2, cameras: [
+      {id: '0', status: 'unavailable', error: 'Tietoja ei voitu lukea.', errorType: 'read', missingFields: []},
+      {id: '1', status: 'reported', facing: 'back', hardwareLevel: 'limited', missingFields: ['Aukot (ei saatavilla)'], physicalIds: []}
+    ]} : {status: 'ok', permissionState: 'granted', cameraCount: 2, cameras: [
+      {id: '0', status: 'reported', facing: 'back', hardwareLevel: 'full', missingFields: [], physicalIds: []},
+      {id: '1', status: 'reported', facing: 'front', hardwareLevel: 'limited', missingFields: [], physicalIds: []}
+    ]};
+    window.__retry = () => { failed = false; };
+    window.Capacitor = {Plugins: {CameraDiagnostics: {getDiagnostics: async () => response(), refresh: async () => response()}}};
+  });
+  await page.goto('/ng/www/index.html');
+  await page.context().setOffline(true);
+  await expect(page.locator('#network')).toContainText('offline-tilassa');
+  await expect(page.locator('#cameras')).toContainText('Lukuvirhe');
+  await expect(page.locator('#cameras')).toContainText('Aukot (ei saatavilla)');
+  await expect(page.locator('#report-preview')).toHaveValue(/lukuvirhe/);
+  await page.evaluate(() => window.__retry());
+  await page.getByRole('button', {name: 'Päivitä kameratiedot'}).click();
+  await expect(page.locator('#status')).toContainText('Valmis');
+  await expect(page.locator('#cameras')).not.toContainText('Lukuvirhe');
+});
+
+test('@characterization NG camera diagnostics ignores delayed permission after a newer resume refresh and re-enables actions', async ({page}) => {
+  await page.addInitScript(() => {
+    let mode = 'old'; let resolvePermission;
+    const old = {status: 'partial', permissionState: 'prompt', cameraCount: 1, cameras: [{id: 'old', status: 'reported', missingFields: []}]};
+    const fresh = {status: 'ok', permissionState: 'granted', cameraCount: 1, cameras: [{id: 'fresh', status: 'reported', missingFields: []}]};
+    window.__fresh = () => { mode = 'fresh'; };
+    window.__resolvePermission = () => resolvePermission(fresh);
+    window.Capacitor = {Plugins: {CameraDiagnostics: {
+      getDiagnostics: async () => mode === 'fresh' ? fresh : old,
+      refresh: async () => mode === 'fresh' ? fresh : old,
+      requestPermission: () => new Promise((resolve) => { resolvePermission = resolve; })
+    }}};
+  });
+  await page.goto('/ng/www/index.html');
+  await page.getByRole('button', {name: 'Salli kameratietojen luku'}).click();
+  await page.evaluate(() => window.__fresh());
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', {value: 'visible', configurable: true}); window.dispatchEvent(new Event('visibilitychange')); });
+  await expect(page.locator('#cameras')).toContainText('fresh');
+  await page.evaluate(() => window.__resolvePermission());
+  await expect(page.locator('#cameras')).toContainText('fresh');
+  await expect(page.getByRole('button', {name: 'Päivitä kameratiedot'})).toBeEnabled();
+  await expect(page.locator('#permission')).toBeEnabled();
+});
