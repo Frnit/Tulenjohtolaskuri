@@ -1,10 +1,9 @@
 <!doctype html>
-<script>if (window.Capacitor?.isNativePlatform?.()) location.replace('ui.html');</script>
 <html lang="fi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Camera2-diagnostiikka</title>
+  <title>TJ-L NG · Camera2-diagnostiikka · 1.4 alpha2</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101512; color: #f0f4f0; }
     * { box-sizing: border-box; }
@@ -40,10 +39,11 @@
 </head>
 <body>
   <main>
-    <p class="eyebrow">TJ-Laskuri NG · Android</p>
+    <p class="eyebrow">TJ-L NG · 1.4 alpha2 · Android</p>
     <h1>Camera2-diagnostiikka</h1>
     <p class="intro">Tämä näkymä lukee Androidin Camera2-rajapinnan ilmoittamat kameran ominaisuudet. Se ei avaa kameraa, ota kuvaa, tallenna videota tai lähetä tietoja verkkoon.</p>
     <div class="toolbar">
+      <button id="back-to-device" type="button">Takaisin Laite-valikkoon</button>
       <button id="refresh" type="button">Päivitä kameratiedot</button>
       <button id="permission" type="button" hidden>Salli kameratietojen luku</button>
       <button id="copy" type="button" disabled>Kopioi raportti</button>
@@ -177,6 +177,7 @@
     refreshButton.addEventListener('click', () => refreshDiagnostics(true));
     permissionButton.addEventListener('click', requestPermission);
     copyButton.addEventListener('click', copyReport);
+    document.getElementById('back-to-device').addEventListener('click', () => location.replace('index.html#laite'));
     const renderNetwork = () => { networkEl.textContent = navigator.onLine ? 'Offline-kuori: yhteystila saatavilla.' : 'Offline-kuori: laite on offline-tilassa.'; };
     addEventListener('online', renderNetwork); addEventListener('offline', renderNetwork); renderNetwork();
     addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshDiagnostics(true); });
@@ -187,6 +188,7 @@
       if (value === 'external') return 'Ulkoinen';
       return text(value);
     }
+    window.ngBack = () => { location.replace('index.html#laite'); return true; };
     refreshDiagnostics();
   </script>
 </body>

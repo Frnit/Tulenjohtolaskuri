@@ -3,12 +3,12 @@ import {test, expect} from '@playwright/test';
 test('@ng14 UI alpha remains offline and labels camera as unavailable', async ({page}) => {
   await page.goto('/ng/www/index.html');
   await page.context().setOffline(true);
-  await expect(page.locator('header')).toContainText('1.4 alpha1');
+  await expect(page.locator('header')).toContainText('1.4 alpha2');
   await expect(page.locator('nav button').first()).toBeDisabled();
   await page.getByRole('button', {name: 'Valikko'}).click();
   await expect(page.locator('dialog')).toBeVisible();
   await page.getByRole('button', {name: 'Tietosuoja'}).click();
-  await expect(page.locator('section')).toContainText('eivät ole käytössä');
+  await expect(page.locator('section')).toContainText('ei live-kuvaa');
   await page.getByRole('button', {name: 'Takaisin'}).click();
   await page.getByRole('button', {name: 'Sulje'}).click();
   await expect(page.locator('dialog')).toBeHidden();
@@ -17,7 +17,7 @@ test('@ng14 UI alpha remains offline and labels camera as unavailable', async ({
 test('@ng14 UI alpha preserves settings, supports landscape handedness and Android-back equivalent', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.goto('/ng/www/index.html');
-  await page.getByRole('button', {name: 'Näyttö'}).click();
+  await page.getByRole('button', {name: 'Näyttö', exact: true}).click();
   await page.locator('#font').selectOption('20');
   await page.getByRole('button', {name: 'Sulje'}).click();
   await page.setViewportSize({width: 844, height: 390});
@@ -41,4 +41,32 @@ test('@ng14 UI alpha preserves settings, supports landscape handedness and Andro
   await page.getByRole('button', {name: 'Asetukset'}).click();
   await page.getByRole('button', {name: 'Palauta oletukset'}).click();
   await expect(page.locator('body')).not.toHaveClass(/left/);
+});
+
+test('@ng14 alpha2 reaches native Camera2 diagnostics from Laite and returns without launch prompt', async ({page}) => {
+  await page.addInitScript(() => {
+    let requests = 0;
+    const data = {status: 'partial', permissionState: 'prompt', appVersionName: '1.4.0-alpha.2', appVersionCode: 5,
+      device: {manufacturer: 'TESTI', model: 'NG', androidVersion: '15', sdk: 35}, cameraCount: 1,
+      cameras: [{id: '0', status: 'reported', facing: 'back', hardwareLevel: 'limited', missingFields: [], physicalIds: []}]};
+    window.__permissionRequests = () => requests;
+    window.Capacitor = {isNativePlatform: () => true, Plugins: {CameraDiagnostics: {
+      getDiagnostics: async () => data,
+      refresh: async () => data,
+      requestPermission: async () => { requests += 1; return {...data, status: 'ok', permissionState: 'granted'}; }
+    }}};
+  });
+  await page.goto('/ng/www/index.html');
+  await page.getByRole('button', {name: 'Laite'}).click();
+  await page.getByRole('button', {name: 'Kameradiagnostiikka'}).click();
+  await page.waitForURL(/diagnostics\.html$/);
+  await expect(page.locator('h1')).toContainText('Camera2-diagnostiikka');
+  await expect(page.locator('#report-preview')).toHaveValue(/1.4.0-alpha.2/);
+  await expect(page.locator('#permission')).toBeVisible();
+  expect(await page.evaluate(() => window.__permissionRequests())).toBe(0);
+  await page.getByRole('button', {name: 'Salli kameratietojen luku'}).click();
+  expect(await page.evaluate(() => window.__permissionRequests())).toBe(1);
+  expect(await page.evaluate(() => window.ngBack())).toBe(true);
+  await page.waitForURL(/index\.html#laite$/);
+  await expect(page.locator('#heading')).toHaveText('Laite');
 });
