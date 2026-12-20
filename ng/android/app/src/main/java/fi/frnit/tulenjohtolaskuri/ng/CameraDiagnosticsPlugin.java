@@ -206,7 +206,7 @@ public class CameraDiagnosticsPlugin extends Plugin {
     private <T> void addMissingField(JSArray missingFields, CameraCharacteristics characteristics, T value,
                                      String label, CameraCharacteristics.Key<T> key) {
         if (value != null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && permissionState() != PermissionState.GRANTED) {
             List<CameraCharacteristics.Key<?>> keys = characteristics.getKeysNeedingPermission();
             if (keys != null) {
                 for (CameraCharacteristics.Key<?> permissionKey : keys) {

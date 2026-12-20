@@ -101,13 +101,15 @@
         ok: 'Valmis — kameran ilmoittamat ominaisuudet luettu.',
         partial: 'Osittaiset tiedot — jotkin arvot eivät olleet saatavilla.',
         permission_required: 'Kameran lisätiedot vaativat luvan. Paina Päivitä ja salli lupa tarvittaessa.',
-        permission_denied: 'Kameralupaa ei myönnetty; tiedot jäivät osittaisiksi.',
+        permission_denied: 'Kameralupaa ei myönnetty; tiedot jäivät osittaisiksi. Jos lupa on estetty pysyvästi, salli se Androidin asetuksissa ja palaa sitten päivittämään.',
         unavailable: 'Camera2 ei ole saatavilla tässä ympäristössä.'
       };
       return messages[data?.status] || data?.message || 'Kameratietoja ei voitu lukea.';
     }
     function renderDiagnostics(data) {
       latestDiagnostics = data || null; copyButton.disabled = !data;
+      const hasMissingFields = (data?.cameras || []).some((camera) => Array.isArray(camera.missingFields) && camera.missingFields.length);
+      if (data?.status === 'ok' && hasMissingFields) data.status = 'partial';
       reportPreviewEl.value = data ? reportText(data) : '';
       permissionButton.hidden = !['permission_required', 'prompt', 'prompt_with_rationale'].includes(data?.status)
         && !['prompt', 'prompt_with_rationale'].includes(data?.permissionState);
@@ -139,11 +141,14 @@
     }
     async function copyReport() {
       if (!latestDiagnostics) return; const report = reportPreviewEl.value;
+      const sequence = refreshSequence;
       try {
         if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(report);
         else throw new Error('clipboard unavailable');
+        if (sequence !== refreshSequence) return;
         copyStatusEl.hidden = false; copyStatusEl.textContent = 'Raportti kopioitiin paikalliselle leikepöydälle.';
       } catch (error) {
+        if (sequence !== refreshSequence) return;
         copyFallbackEl.hidden = false; copyFallbackEl.value = report; copyFallbackEl.focus(); copyFallbackEl.select();
         copyStatusEl.hidden = false; copyStatusEl.textContent = 'Automaattinen kopiointi ei ole saatavilla. Raportti on valittuna; kopioi se laitteen komennolla.';
       }
@@ -159,11 +164,13 @@
     }
     async function requestPermission() {
       if (!plugin?.requestPermission) return;
+      const sequence = ++refreshSequence;
+      latestDiagnostics = null; copyButton.disabled = true; reportPreviewEl.value = ''; copyFallbackEl.value = ''; copyFallbackEl.hidden = true; copyStatusEl.hidden = true;
       permissionButton.disabled = true;
       statusEl.textContent = 'Kameraluparuutu avataan…';
-      try { renderDiagnostics(await plugin.requestPermission()); }
-      catch (error) { renderDiagnostics({ status: 'permission_denied', permissionState: 'denied', device: {}, cameras: [], cameraCount: 0, message: 'Kameralupaa ei voitu käsitellä.' }); }
-      finally { permissionButton.disabled = false; }
+      try { const result = await plugin.requestPermission(); if (sequence === refreshSequence) renderDiagnostics(result); }
+      catch (error) { if (sequence === refreshSequence) renderDiagnostics({ status: 'permission_denied', permissionState: 'denied', device: {}, cameras: [], cameraCount: 0, message: 'Kameralupaa ei voitu käsitellä.' }); }
+      finally { if (sequence === refreshSequence) permissionButton.disabled = false; }
     }
     refreshButton.addEventListener('click', () => refreshDiagnostics(true));
     permissionButton.addEventListener('click', requestPermission);
