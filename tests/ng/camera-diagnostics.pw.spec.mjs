@@ -120,7 +120,7 @@ test('@characterization NG camera diagnostics ignores delayed permission after a
     const old = {status: 'partial', permissionState: 'prompt', cameraCount: 1, cameras: [{id: 'old', status: 'reported', missingFields: []}]};
     const fresh = {status: 'ok', permissionState: 'granted', cameraCount: 1, cameras: [{id: 'fresh', status: 'reported', missingFields: []}]};
     window.__fresh = () => { mode = 'fresh'; };
-    window.__resolvePermission = () => resolvePermission(fresh);
+    window.__resolvePermission = () => resolvePermission(old);
     window.Capacitor = {Plugins: {CameraDiagnostics: {
       getDiagnostics: async () => mode === 'fresh' ? fresh : old,
       refresh: async () => mode === 'fresh' ? fresh : old,
@@ -130,7 +130,7 @@ test('@characterization NG camera diagnostics ignores delayed permission after a
   await page.goto('/ng/www/index.html');
   await page.getByRole('button', {name: 'Salli kameratietojen luku'}).click();
   await page.evaluate(() => window.__fresh());
-  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', {value: 'visible', configurable: true}); window.dispatchEvent(new Event('visibilitychange')); });
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', {value: 'visible', configurable: true}); document.dispatchEvent(new Event('visibilitychange', {bubbles: true})); });
   await expect(page.locator('#cameras')).toContainText('fresh');
   await page.evaluate(() => window.__resolvePermission());
   await expect(page.locator('#cameras')).toContainText('fresh');
