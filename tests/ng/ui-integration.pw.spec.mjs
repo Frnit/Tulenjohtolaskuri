@@ -3,12 +3,12 @@ import {test, expect} from '@playwright/test';
 test('@ng14 UI alpha remains offline and labels camera as unavailable', async ({page}) => {
   await page.goto('/ng/www/index.html');
   await page.context().setOffline(true);
-  await expect(page.locator('header')).toContainText('1.4 alpha2');
-  await expect(page.locator('nav button').first()).toBeDisabled();
+  await expect(page.locator('header')).toContainText('1.4 alpha3');
+  await expect(page.locator('nav button').first()).not.toBeDisabled();
   await page.getByRole('button', {name: 'Valikko'}).click();
   await expect(page.locator('dialog')).toBeVisible();
   await page.getByRole('button', {name: 'Tietosuoja'}).click();
-  await expect(page.locator('section')).toContainText('ei live-kuvaa');
+  await expect(page.locator('section')).toContainText('CameraX-kameran esikatselun');
   await page.getByRole('button', {name: 'Takaisin'}).click();
   await page.getByRole('button', {name: 'Sulje'}).click();
   await expect(page.locator('dialog')).toBeHidden();
@@ -43,25 +43,35 @@ test('@ng14 UI alpha preserves settings, supports landscape handedness and Andro
   await expect(page.locator('body')).not.toHaveClass(/left/);
 });
 
-test('@ng14 alpha2 reaches native Camera2 diagnostics from Laite and returns without launch prompt', async ({page}) => {
+test('@ng14 alpha3 opens CameraX explicitly and reaches Camera2 diagnostics from Laite', async ({page}) => {
   await page.addInitScript(() => {
     let requests = 0;
-    const data = {status: 'partial', permissionState: 'prompt', appVersionName: '1.4.0-alpha.2', appVersionCode: 5,
+    let opens = 0;
+    const data = {status: 'partial', permissionState: 'prompt', appVersionName: '1.4.0-alpha.3', appVersionCode: 6,
       device: {manufacturer: 'TESTI', model: 'NG', androidVersion: '15', sdk: 35}, cameraCount: 1,
       cameras: [{id: '0', status: 'reported', facing: 'back', hardwareLevel: 'limited', missingFields: [], physicalIds: []}]};
     window.__permissionRequests = () => requests;
+    window.__cameraOpens = () => opens;
     window.Capacitor = {isNativePlatform: () => true, Plugins: {CameraDiagnostics: {
       getDiagnostics: async () => data,
       refresh: async () => data,
       requestPermission: async () => { requests += 1; return {...data, status: 'ok', permissionState: 'granted'}; }
-    }}};
+    }, CameraPreview: {open: async () => { opens += 1; return opens === 1 ? {opened: false, message: 'Kameralupa on estetty.'} : {opened: true}; }}}};
   });
   await page.goto('/ng/www/index.html');
+  expect(await page.evaluate(() => window.__cameraOpens())).toBe(0);
+  page.on('dialog', async dialog => { expect(dialog.message()).toContain('Kameralupa on estetty'); await dialog.accept(); });
+  await page.getByRole('button', {name: 'Avaa kamera'}).click();
+  expect(await page.evaluate(() => window.__cameraOpens())).toBe(1);
+  await page.getByRole('button', {name: 'Avaa kamera'}).click();
+  expect(await page.evaluate(() => window.__cameraOpens())).toBe(2);
   await page.getByRole('button', {name: 'Laite'}).click();
+  await page.getByRole('dialog').getByRole('button', {name: 'Avaa kamera'}).click();
+  expect(await page.evaluate(() => window.__cameraOpens())).toBe(3);
   await page.getByRole('button', {name: 'Kameradiagnostiikka'}).click();
   await page.waitForURL(/diagnostics\.html$/);
   await expect(page.locator('h1')).toContainText('Camera2-diagnostiikka');
-  await expect(page.locator('#report-preview')).toHaveValue(/1.4.0-alpha.2/);
+  await expect(page.locator('#report-preview')).toHaveValue(/1.4.0-alpha.3/);
   await expect(page.locator('#permission')).toBeVisible();
   expect(await page.evaluate(() => window.__permissionRequests())).toBe(0);
   await page.getByRole('button', {name: 'Salli kameratietojen luku'}).click();

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>TJ-L NG · Camera2-diagnostiikka · 1.4 alpha2</title>
+  <title>TJ-L NG · Camera2-diagnostiikka · 1.4 alpha3</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101512; color: #f0f4f0; }
     * { box-sizing: border-box; }
@@ -39,7 +39,7 @@
 </head>
 <body>
   <main>
-    <p class="eyebrow">TJ-L NG · 1.4 alpha2 · Android</p>
+    <p class="eyebrow">TJ-L NG · 1.4 alpha3 · Android</p>
     <h1>Camera2-diagnostiikka</h1>
     <p class="intro">Tämä näkymä lukee Androidin Camera2-rajapinnan ilmoittamat kameran ominaisuudet. Se ei avaa kameraa, ota kuvaa, tallenna videota tai lähetä tietoja verkkoon.</p>
     <div class="toolbar">
@@ -137,7 +137,7 @@
       });
     }
     function reportText(data) {
-      const lines = ['TJ-Laskuri NG – Camera2-diagnostiikka', `Sovellusversio: ${text(data?.appVersionName)} (build ${text(data?.appVersionCode)})`, `Tila: ${statusCopy(data)}`, `Lupa: ${text(data?.permissionState)}`, `Laite: ${text(data?.device?.manufacturer)} ${text(data?.device?.model)}`, `Android: ${text(data?.device?.androidVersion)} (API ${text(data?.device?.sdk)})`, 'Lähde: laitteen ilmoittamat ominaisuudet; ei live-kuvaa.'];
+      const lines = ['TJ-L NG – Camera2-diagnostiikka', `Sovellusversio: ${text(data?.appVersionName)} (build ${text(data?.appVersionCode)})`, `Tila: ${statusCopy(data)}`, `Lupa: ${text(data?.permissionState)}`, `Laite: ${text(data?.device?.manufacturer)} ${text(data?.device?.model)}`, `Android: ${text(data?.device?.androidVersion)} (API ${text(data?.device?.sdk)})`, 'Lähde: laitteen ilmoittamat ominaisuudet; ei live-kuvaa.'];
       (data?.cameras || []).forEach((camera) => lines.push('', `Kamera ${text(camera.id)}:`, `  Suunta: ${facingLabel(camera.facing)}`, `  Kameran tukitaso: ${text(camera.hardwareLevel)}`, `  Sensorikoko: ${size(camera.physicalSensorSizeMm, ' mm')}`, `  Kennon pikselit: ${size(camera.pixelArray, ' px')}`, `  Polttovälit: ${list(camera.focalLengthsMm, (v) => `${number(v)} mm`)}`, `  Aukot: ${list(camera.apertures, (v) => `f/${number(v)}`)}`, `  Zoom: ${range(camera.zoomRange, '×')}`, `  Videoresoluutiot: ${list(camera.videoResolutions, (v) => size(v, ' px'))}`, `  FPS: ${ranges(camera.frameRateRanges)}`, `  Fyysisten kameroiden tunnukset: ${list(camera.physicalIds)}`, `  Puuttuvat kentät: ${list(camera.missingFields)}`, `  Virheluokka: ${camera.errorType === 'permission' ? 'lupa puuttuu' : (camera.errorType === 'read' ? 'lukuvirhe' : 'ei virhettä')}`));
       return lines.join('\n');
     }

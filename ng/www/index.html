@@ -1,7 +1,7 @@
 <!doctype html><html lang="fi"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111d1b">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>TJ-L NG · 1.4 alpha2</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>TJ-L NG · 1.4 alpha3</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111d1b;color:white;font:16px/1.45 system-ui;overflow:hidden;--mint:#9cf4c7;--glass:#0b1718e8;--panel:#132221;--line:#ffffff26;--muted:#bad0c9;--ink:white}
 canvas,main{position:fixed;inset:0;width:100%;height:100%}main{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(#09171873,transparent 25%,transparent 70%,#071717a1)}
@@ -72,9 +72,9 @@ nav a:focus-visible{outline:3px solid #ffbd67}
 nav button:first-child small{white-space:nowrap;font-size:10px}
 </style>
 <canvas aria-hidden="true"></canvas>
-<main><header><b>TJ-L <span>NG</span> <i>1.4 alpha2</i></b><small>MALLIKUVA · OFFLINE</small></header>
+<main><header><b>TJ-L <span>NG</span> <i>1.4 alpha3</i></b><small>MALLIKUVA · OFFLINE</small></header>
 <nav aria-label="Päävalikko">
-<button id="camera" disabled aria-label="Kamera ei käytössä"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Kamera<small>Ei käytössä</small></button>
+<button id="camera" aria-label="Avaa kamera"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Kamera<small>Esikatselu</small></button>
 <button data-page="Näyttö"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Näyttö</button>
 <button data-page="Laite"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/></svg>Laite</button>
 <button data-page="Valikko"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>Valikko</button>
@@ -85,15 +85,15 @@ nav button:first-child small{white-space:nowrap;font-size:10px}
 <label>Teema<select id="theme"><option value="dark">Tumma</option><option value="light">Vaalea</option><option value="contrast">Suuri kontrasti</option></select></label>
 <label>Tekstikoko<select id="font"><option value="16">Normaali</option><option value="18">Suurempi</option><option value="20">Suuri</option></select></label>
 <button id="full" hidden>Koko näyttö</button><p id="saveMsg" role="status"></p></template>
-<template id="Laite"><button id="open-camera-diagnostics">Kameradiagnostiikka</button><footer>Näkymä<span id="orientation"></span></footer><footer>Näyttöala<span id="size"></span></footer><footer>Kamera<span>Metadata käytössä · ei live-kuvaa</span></footer><footer>Sensorit<span>Ei käytössä</span></footer></template>
+<template id="Laite"><button id="open-camera-preview">Avaa kamera</button><button id="open-camera-diagnostics">Kameradiagnostiikka</button><footer>Näkymä<span id="orientation"></span></footer><footer>Näyttöala<span id="size"></span></footer><footer>Kamera<span>CameraX-esikatselu · ei tallennusta</span></footer><footer>Sensorit<span>Ei käytössä</span></footer></template>
 <template id="Sijoittelu"><p>Valikon ja paneelien puoli vaakatilassa</p>
 <div id="side" role="group" aria-label="Puoli"><button id="left">Vasen</button><button id="right">Oikea</button></div>
 <p>Pystyasennossa valikko on aina alhaalla. Valinnat säilyvät, kun käännät puhelinta.</p></template>
 <template id="Asetukset"><label>Näytä sovelluksen nimi<input type="checkbox" id="brand"></label><button id="reset">Palauta oletukset</button><button data-page="Tietosuoja">Tietosuoja</button></template>
 <template id="Diagnostiikka"><p>Paikallinen käyttöliittymätesti</p><pre id="summary"></pre><button id="selectReport">Valitse raportin teksti</button>
 <p>Vieritä päävalikkoa ja käännä näyttö. Avaa valikko uudelleen. Ensimmäisenä pitäisi näkyä Sijoittelu.</p></template>
-<template id="Tietosuoja"><p>Tämä alpha sisältää Camera2-metadata-diagnostiikan, mutta ei live-kuvaa, tallennusta, sijaintia, mittauksia tai lähetystä.</p><p>Näyttöasetukset ja valikon puoli tallennetaan paikallisesti. Palauta oletukset poistaa tallennetut valinnat.</p></template>
-<template id="Tietoja"><p>TJ-L NG · 1.4.0-alpha.2 · build 5</p><p>Mallikuva on kuvitus. Kameradiagnostiikka lukee vain Androidin ilmoittamaa metadataa.</p></template>
+<template id="Tietosuoja"><p>Tämä alpha avaa CameraX-kameran esikatselun vain painikkeesta. Se ei tallenna, kuvaa, mittaa, paikanna tai lähetä kuvaa.</p><p>Erillinen Camera2-diagnostiikka lukee vain Androidin ilmoittamaa metadataa. Näyttöasetukset tallennetaan paikallisesti.</p></template>
+<template id="Tietoja"><p>TJ-L NG · 1.4.0-alpha.3 · build 6</p><p>Mallikuva on kuvitus. Kamera näyttää vain laitteen takakameran esikatselun; tallennus ja mittaukset eivät ole käytössä.</p></template>
 <script>
 const q=s=>document.querySelector(s),canvas=q('canvas'),ctx=canvas.getContext('2d'),dlg=q('dialog'),panel=q('section'),land=matchMedia('(orientation:landscape)');
 function draw(){
@@ -181,18 +181,29 @@ function openPage(name,back=false){
  }
  if(name==='Laite'){q('#orientation').textContent=land.matches?'Vaaka':'Pysty';q('#size').textContent=innerWidth+' × '+innerHeight+' px'}
  if(name==='Diagnostiikka'){
-  q('#summary').textContent=['TJ-L NG 1.4.0-alpha.2 / build 5','Offline · '+(native?'Android':'Selain')+' · mallikuva',
+  q('#summary').textContent=['TJ-L NG 1.4.0-alpha.3 / build 6','Offline · '+(native?'Android':'Selain')+' · mallikuva',
    'Näkymä '+innerWidth+' × '+innerHeight+' px','Valikko '+(prefs.left?'vasen':'oikea'),
    'Teksti '+prefs.font+' px','Käännöksiä '+turns,result,'Tallennus · '+storage,'Virheet · '+issue].join('\n');
   q('#selectReport').onclick=()=>{const r=document.createRange();r.selectNodeContents(q('#summary'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r)};
  }
  if(name==='Asetukset')q('#reset').onclick=()=>{prefs={...defaults};apply('reset');openPage(name,true);q('#reset').textContent=storage==='Käytössä'?'Oletukset palautettu':'Tallennus estetty'};
- if(name==='Laite')q('#open-camera-diagnostics').onclick=()=>{location.replace('diagnostics.html')};
+ if(name==='Laite'){
+  q('#open-camera-preview').onclick=openCamera;
+  q('#open-camera-diagnostics').onclick=()=>{location.replace('diagnostics.html')};
+ }
  if(!dlg.open)dlg.showModal();q('#close').focus();panel.scrollTop=0;requestAnimationFrame(more);
+}
+function openCamera(){
+ if(!native){issue='Kameraesikatselu on käytettävissä vain Android-sovelluksessa';return}
+ const plugin=window.Capacitor?.Plugins?.CameraPreview;
+ if(!plugin?.open){window.alert('Kameraesikatselu ei ole saatavilla tässä buildissä.');return}
+ plugin.open().then(result=>{if(result?.opened===false)window.alert(result.message||'Kameraa ei voitu avata.');})
+  .catch(()=>window.alert('Kameraa ei voitu avata. Tarkista lupa ja yritä uudelleen.'));
 }
 document.onclick=e=>{
  const b=e.target.closest('button');
- if(b?.dataset.page)openPage(b.dataset.page);
+ if(b?.id==='camera')openCamera()
+ else if(b?.dataset.page)openPage(b.dataset.page);
  else if(b?.id==='close'||e.target===dlg)closePanel();
  else if(b?.id==='back')openPage(stack.pop(),true);
  else if(b?.id==='return'){menuHidden(false);q('nav button:not(:disabled)')?.focus()}
