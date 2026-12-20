@@ -47,31 +47,38 @@ test('@ng14 alpha6 opens CameraX explicitly and reaches Camera2 diagnostics from
   await page.addInitScript(() => {
     let requests = 0;
     let opens = 0;
-    let arOpens = 0;
     const data = {status: 'partial', permissionState: 'prompt', appVersionName: '1.4.0-alpha.6', appVersionCode: 9,
       device: {manufacturer: 'TESTI', model: 'NG', androidVersion: '15', sdk: 35}, cameraCount: 1,
       cameras: [{id: '0', status: 'reported', facing: 'back', hardwareLevel: 'limited', missingFields: [], physicalIds: []}]};
     window.__permissionRequests = () => requests;
     window.__cameraOpens = () => opens;
-    window.__arOpens = () => arOpens;
+    window.__handedness = '';
     window.Capacitor = {isNativePlatform: () => true, Plugins: {CameraDiagnostics: {
       getDiagnostics: async () => data,
       refresh: async () => data,
       requestPermission: async () => { requests += 1; return {...data, status: 'ok', permissionState: 'granted'}; }
-    }, CameraPreview: {open: async () => { opens += 1; return opens === 1 ? {opened: false, message: 'Kameralupa on estetty.'} : {opened: true}; }, openAr: async () => { arOpens += 1; return {opened: true}; }}}};
+    }, CameraPreview: {open: async (options = {}) => { window.__handedness = options.handedness || ''; opens += 1; return opens === 1 ? {opened: false, message: 'Kameralupa on estetty.'} : {opened: true}; }}}};
   });
   await page.goto('/ng/www/index.html');
   expect(await page.evaluate(() => window.__cameraOpens())).toBe(0);
   page.on('dialog', async dialog => { expect(dialog.message()).toContain('Kameralupa on estetty'); await dialog.accept(); });
   await page.getByRole('button', {name: 'Avaa kamera'}).click();
   expect(await page.evaluate(() => window.__cameraOpens())).toBe(1);
+  expect(await page.evaluate(() => window.__handedness)).toBe('right');
   await page.getByRole('button', {name: 'Avaa kamera'}).click();
   expect(await page.evaluate(() => window.__cameraOpens())).toBe(2);
   await page.getByRole('button', {name: 'Laite'}).click();
   await page.getByRole('dialog').getByRole('button', {name: 'Näyttötila'}).click();
   expect(await page.evaluate(() => window.__cameraOpens())).toBe(3);
-  await page.getByRole('dialog').getByRole('button', {name: 'Huonetila (AR)'}).click();
-  expect(await page.evaluate(() => window.__arOpens())).toBe(1);
+  await page.getByRole('button', {name: 'Sulje'}).click();
+  await page.getByRole('button', {name: 'Valikko'}).click();
+  await page.getByRole('dialog').getByRole('button', {name: 'Sijoittelu'}).click();
+  await page.getByRole('button', {name: 'Vasen'}).click();
+  await page.getByRole('button', {name: 'Takaisin'}).click();
+  await page.getByRole('button', {name: 'Sulje'}).click();
+  await page.getByRole('button', {name: 'Laite'}).click();
+  await page.getByRole('button', {name: 'Näyttötila'}).click();
+  expect(await page.evaluate(() => window.__handedness)).toBe('left');
   await page.getByRole('button', {name: 'Kameradiagnostiikka'}).click();
   await page.waitForURL(/diagnostics\.html$/);
   await expect(page.locator('h1')).toContainText('Camera2-diagnostiikka');

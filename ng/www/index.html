@@ -85,15 +85,15 @@ nav button:first-child small{white-space:nowrap;font-size:10px}
 <label>Teema<select id="theme"><option value="dark">Tumma</option><option value="light">Vaalea</option><option value="contrast">Suuri kontrasti</option></select></label>
 <label>Tekstikoko<select id="font"><option value="16">Normaali</option><option value="18">Suurempi</option><option value="20">Suuri</option></select></label>
 <button id="full" hidden>Koko näyttö</button><p id="saveMsg" role="status"></p></template>
-<template id="Laite"><button id="open-camera-preview">Näyttötila</button><button id="open-ar">Huonetila (AR)</button><button id="open-camera-diagnostics">Kameradiagnostiikka</button><footer>Näkymä<span id="orientation"></span></footer><footer>Näyttöala<span id="size"></span></footer><footer>Kamera<span>CameraX-esikatselu · ei tallennusta</span></footer><footer>Sensorit<span>Ei käytössä</span></footer></template>
+<template id="Laite"><button id="open-camera-preview">Näyttötila</button><button id="open-camera-diagnostics">Kameradiagnostiikka</button><footer>Näkymä<span id="orientation"></span></footer><footer>Näyttöala<span id="size"></span></footer><footer>Kamera<span>CameraX-esikatselu · AR-elementit kameranäkymässä</span></footer><footer>Sensorit<span>Ei käytössä</span></footer></template>
 <template id="Sijoittelu"><p>Valikon ja paneelien puoli vaakatilassa</p>
 <div id="side" role="group" aria-label="Puoli"><button id="left">Vasen</button><button id="right">Oikea</button></div>
 <p>Pystyasennossa valikko on aina alhaalla. Valinnat säilyvät, kun käännät puhelinta.</p></template>
 <template id="Asetukset"><label>Näytä sovelluksen nimi<input type="checkbox" id="brand"></label><button id="reset">Palauta oletukset</button><button data-page="Tietosuoja">Tietosuoja</button></template>
 <template id="Diagnostiikka"><p>Paikallinen käyttöliittymätesti</p><pre id="summary"></pre><button id="selectReport">Valitse raportin teksti</button>
 <p>Vieritä päävalikkoa ja käännä näyttö. Avaa valikko uudelleen. Ensimmäisenä pitäisi näkyä Sijoittelu.</p></template>
-<template id="Tietosuoja"><p>Tämä alpha avaa CameraX-kameran esikatselun vain painikkeesta. Sovellus ei tallenna eikä lähetä kamerakuvaa.</p><p>Huonetila käyttää valinnaista Google Play -palveluiden ARCorea vain paikalliseen pintoihin kiinnittämiseen; ei pilviankkureita, sijaintia tai lähetystä. Camera2-diagnostiikka lukee vain metadataa.</p></template>
-<template id="Tietoja"><p>TJ-L NG · 1.4.0-alpha.6 · build 9</p><p>Näyttötila käyttää CameraX-kuvaa. Huonetila on valinnainen ARCore-polku ja palaa näyttötilaan, jos ARCore ei ole käytettävissä.</p></template>
+<template id="Tietosuoja"><p>Tämä alpha avaa CameraX-kameran esikatselun vain painikkeesta. Sovellus ei tallenna eikä lähetä kamerakuvaa.</p><p>Näyttötilan nimilappuja voi lisätä napauttamalla kuvaa, siirtää vetämällä ja poistaa napauttamalla lappua. Huonetila käyttää valinnaista Google Play -palveluiden ARCorea paikalliseen pintaan kiinnittämiseen, eikä käytä pilviankkureita, sijaintia tai lähetystä. Huonetilan laput ovat tämän istunnon paikallisia merkintöjä.</p><p>Camera2-diagnostiikka lukee vain metadataa.</p></template>
+<template id="Tietoja"><p>TJ-L NG · 1.4.0-alpha.6 · build 9</p><p>Näyttötila käyttää CameraX-kuvaa ja ruudulle kiinnittyviä nimilappuja. Huonetila käyttää ARCorea, jos laite tukee sitä, ja palaa näyttötilaan muuten.</p></template>
 <script>
 const q=s=>document.querySelector(s),canvas=q('canvas'),ctx=canvas.getContext('2d'),dlg=q('dialog'),panel=q('section'),land=matchMedia('(orientation:landscape)');
 function draw(){
@@ -189,7 +189,6 @@ function openPage(name,back=false){
  if(name==='Asetukset')q('#reset').onclick=()=>{prefs={...defaults};apply('reset');openPage(name,true);q('#reset').textContent=storage==='Käytössä'?'Oletukset palautettu':'Tallennus estetty'};
  if(name==='Laite'){
   q('#open-camera-preview').onclick=openCamera;
-  q('#open-ar').onclick=()=>openAr();
   q('#open-camera-diagnostics').onclick=()=>{location.replace('diagnostics.html')};
  }
  if(!dlg.open)dlg.showModal();q('#close').focus();panel.scrollTop=0;requestAnimationFrame(more);
@@ -198,14 +197,8 @@ function openCamera(){
  if(!native){issue='Kameraesikatselu on käytettävissä vain Android-sovelluksessa';return}
  const plugin=window.Capacitor?.Plugins?.CameraPreview;
  if(!plugin?.open){window.alert('Kameraesikatselu ei ole saatavilla tässä buildissä.');return}
- plugin.open().then(result=>{if(result?.opened===false)window.alert(result.message||'Kameraa ei voitu avata.');})
+ plugin.open({handedness:prefs.left?'left':'right'}).then(result=>{if(result?.opened===false)window.alert(result.message||'Kameraa ei voitu avata.');})
   .catch(()=>window.alert('Kameraa ei voitu avata. Tarkista lupa ja yritä uudelleen.'));
-}
-function openAr(){
- if(!native){window.alert('Huonetila (AR) on käytettävissä vain Android-sovelluksessa.');return}
- const plugin=window.Capacitor?.Plugins?.CameraPreview;
- if(!plugin?.openAr){window.alert('ARCore-huonetila ei ole saatavilla tässä buildissä.');return}
- plugin.openAr({handedness:prefs.left?'left':'right'}).then(result=>{if(result?.opened===false)window.alert(result.message||'AR-huonetilaa ei voitu avata.');}).catch(()=>window.alert('AR-huonetilaa ei voitu avata.'));
 }
 document.onclick=e=>{
  const b=e.target.closest('button');
