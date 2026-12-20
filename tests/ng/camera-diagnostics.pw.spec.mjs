@@ -24,7 +24,7 @@ test('@characterization NG camera diagnostics renders unavailable state without 
     message: 'Camera2 ei ole saatavilla tässä testissä.'
   });
 
-  await page.goto('/ng/www/index.html');
+  await page.goto('/ng/www/diagnostics.html');
 
   await expect(page.locator('#status')).toContainText('Camera2 ei ole saatavilla');
   await expect(page.locator('#device')).toContainText('Ei saatavilla');
@@ -47,7 +47,7 @@ test('@characterization NG camera diagnostics renders partial reported metadata 
     }]
   });
 
-  await page.goto('/ng/www/index.html');
+  await page.goto('/ng/www/diagnostics.html');
 
   await expect(page.locator('#status')).toContainText('Osittaiset tiedot');
   await expect(page.locator('#permission')).toBeVisible();
@@ -77,7 +77,7 @@ test('@characterization NG camera diagnostics preview is the exact clipboard pay
       requestPermission: async () => { mode = 'complete'; return complete; }
     }}};
   });
-  await page.goto('/ng/www/index.html');
+  await page.goto('/ng/www/diagnostics.html');
   await expect(page.locator('#status')).toContainText('Kameralupaa ei myönnetty');
   await page.evaluate(() => window.__setCameraMode('complete'));
   await page.getByRole('button', {name: 'Päivitä kameratiedot'}).click();
@@ -102,7 +102,7 @@ test('@characterization NG camera diagnostics stays offline, labels read errors 
     window.__retry = () => { failed = false; };
     window.Capacitor = {Plugins: {CameraDiagnostics: {getDiagnostics: async () => response(), refresh: async () => response()}}};
   });
-  await page.goto('/ng/www/index.html');
+  await page.goto('/ng/www/diagnostics.html');
   await page.context().setOffline(true);
   await expect(page.locator('#network')).toContainText('offline-tilassa');
   await expect(page.locator('#cameras')).toContainText('Lukuvirhe');
@@ -127,7 +127,7 @@ test('@characterization NG camera diagnostics ignores delayed permission after a
       requestPermission: () => new Promise((resolve) => { resolvePermission = resolve; })
     }}};
   });
-  await page.goto('/ng/www/index.html');
+  await page.goto('/ng/www/diagnostics.html');
   await page.getByRole('button', {name: 'Salli kameratietojen luku'}).click();
   await page.evaluate(() => window.__fresh());
   await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', {value: 'visible', configurable: true}); document.dispatchEvent(new Event('visibilitychange', {bubbles: true})); });
