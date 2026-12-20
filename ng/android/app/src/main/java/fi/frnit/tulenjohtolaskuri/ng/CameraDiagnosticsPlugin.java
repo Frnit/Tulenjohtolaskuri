@@ -8,6 +8,7 @@ import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.MediaRecorder;
 import android.os.Build;
+import android.content.pm.PackageInfo;
 import android.util.Range;
 import android.util.Size;
 import android.util.SizeF;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.List;
 import org.json.JSONObject;
 
 @CapacitorPlugin(
@@ -73,6 +75,17 @@ public class CameraDiagnosticsPlugin extends Plugin {
         result.put("source", "Android Camera2 -laitteen ilmoittamat ominaisuudet");
         result.put("liveCapture", false);
 
+        try {
+            PackageInfo packageInfo = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+            result.put("appVersionName", packageInfo.versionName);
+            result.put("appVersionCode", Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? packageInfo.getLongVersionCode() : packageInfo.versionCode);
+        } catch (Exception exception) {
+            result.put("appVersionName", JSONObject.NULL);
+            result.put("appVersionCode", JSONObject.NULL);
+            result.put("appVersionReadError", "Sovellusversion lukeminen epäonnistui.");
+        }
+
         JSObject device = new JSObject();
         device.put("manufacturer", safeDeviceValue(Build.MANUFACTURER));
         device.put("model", safeDeviceValue(Build.MODEL));
@@ -110,10 +123,10 @@ public class CameraDiagnosticsPlugin extends Plugin {
                     cameras.put(readCamera(manager, cameraId));
                 } catch (SecurityException exception) {
                     hadError = true;
-                    cameras.put(cameraError(cameraId, "Kameratietojen luku vaatii luvan."));
+                    cameras.put(cameraError(cameraId, "Kameratietojen luku vaatii luvan.", "permission"));
                 } catch (CameraAccessException | IllegalArgumentException exception) {
                     hadError = true;
-                    cameras.put(cameraError(cameraId, "Kameran tietoja ei voitu lukea."));
+                    cameras.put(cameraError(cameraId, "Kameran tietoja ei voitu lukea.", "read"));
                 }
             }
             result.put("cameras", cameras);
@@ -144,15 +157,20 @@ public class CameraDiagnosticsPlugin extends Plugin {
     private JSObject readCamera(CameraManager manager, String cameraId) throws CameraAccessException {
         CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraId);
         JSObject camera = new JSObject();
+        JSArray missingFields = new JSArray();
         camera.put("id", cameraId);
         camera.put("status", "reported");
-        camera.put("facing", facingName(characteristics.get(CameraCharacteristics.LENS_FACING)));
-        camera.put("hardwareLevel", hardwareLevelName(
-                characteristics.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)));
+        Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);
+        camera.put("facing", facingName(facing));
+        addMissingField(missingFields, characteristics, facing, "Suunta", CameraCharacteristics.LENS_FACING);
+        Integer hardwareLevel = characteristics.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL);
+        camera.put("hardwareLevel", hardwareLevelName(hardwareLevel));
+        addMissingField(missingFields, characteristics, hardwareLevel, "Kameran tukitaso", CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL);
 
         SizeF physicalSize = characteristics.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
         if (physicalSize == null) {
             camera.put("physicalSensorSizeMm", JSONObject.NULL);
+            addMissingField(missingFields, characteristics, physicalSize, "Sensorikoko", CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
         } else {
             JSObject size = new JSObject();
             size.put("width", physicalSize.getWidth());
@@ -160,12 +178,19 @@ public class CameraDiagnosticsPlugin extends Plugin {
             camera.put("physicalSensorSizeMm", size);
         }
 
-        camera.put("pixelArray", sizeObject(characteristics.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)));
-        camera.put("focalLengthsMm", floatArray(characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)));
-        camera.put("apertures", floatArray(characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)));
+        Size pixelArray = characteristics.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE);
+        camera.put("pixelArray", sizeObject(pixelArray));
+        addMissingField(missingFields, characteristics, pixelArray, "Kennon pikselit", CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE);
+        float[] focalLengths = characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+        camera.put("focalLengthsMm", floatArray(focalLengths));
+        addMissingField(missingFields, characteristics, focalLengths, "Polttovälit", CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+        float[] apertures = characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES);
+        camera.put("apertures", floatArray(apertures));
+        addMissingField(missingFields, characteristics, apertures, "Aukot", CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES);
         camera.put("zoomRange", zoomRange(characteristics));
         camera.put("videoResolutions", videoResolutions(characteristics));
         camera.put("frameRateRanges", frameRateRanges(characteristics));
+        camera.put("missingFields", missingFields);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Set<String> physicalIds = characteristics.getPhysicalCameraIds();
@@ -176,6 +201,23 @@ public class CameraDiagnosticsPlugin extends Plugin {
             camera.put("physicalIds", new JSArray());
         }
         return camera;
+    }
+
+    private <T> void addMissingField(JSArray missingFields, CameraCharacteristics characteristics, T value,
+                                     String label, CameraCharacteristics.Key<T> key) {
+        if (value != null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            List<CameraCharacteristics.Key<?>> keys = characteristics.getKeysNeedingPermission();
+            if (keys != null) {
+                for (CameraCharacteristics.Key<?> permissionKey : keys) {
+                    if (permissionKey.getName().equals(key.getName())) {
+                        missingFields.put(label + " (lupa puuttuu)");
+                        return;
+                    }
+                }
+            }
+        }
+        missingFields.put(label + " (ei saatavilla)");
     }
 
     private JSObject zoomRange(CameraCharacteristics characteristics) {
@@ -259,11 +301,13 @@ public class CameraDiagnosticsPlugin extends Plugin {
         return result;
     }
 
-    private JSObject cameraError(String cameraId, String message) {
+    private JSObject cameraError(String cameraId, String message, String errorType) {
         JSObject result = new JSObject();
         result.put("id", cameraId);
         result.put("status", "unavailable");
         result.put("error", message);
+        result.put("errorType", errorType);
+        result.put("missingFields", new JSArray());
         return result;
     }
 

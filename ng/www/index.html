@@ -32,6 +32,7 @@
     dd { margin: 0; overflow-wrap: anywhere; }
     .muted { color: #aeb9af; }
     #copy-fallback { width: 100%; min-height: 10rem; margin-top: 0.6rem; padding: 0.7rem; border: 1px solid #6c836c; border-radius: 0.4rem; background: #101512; color: #f0f4f0; font: inherit; }
+    #report-preview { width: 100%; min-height: 14rem; margin-top: 0.6rem; padding: 0.7rem; border: 1px solid #6c836c; border-radius: 0.4rem; background: #101512; color: #f0f4f0; font: inherit; }
     #network { margin: 1rem 0 0; color: #aeb9af; font-size: 0.85rem; }
     @media (max-width: 38rem) { main { padding: 1rem; } dl { grid-template-columns: 1fr; gap: 0.1rem; } dd { margin-bottom: 0.45rem; } .toolbar button { flex: 1 1 11rem; } }
   </style>
@@ -49,6 +50,8 @@
     <p id="status" class="status" role="status" aria-live="polite">Kameradiagnoosi käynnistyy…</p>
     <p id="copy-status" class="copy-status" role="status" aria-live="polite" hidden></p>
     <textarea id="copy-fallback" aria-label="Kopioitava raportti" hidden readonly></textarea>
+    <label for="report-preview">Raportin esikatselu (täsmälleen kopioitava sisältö)</label>
+    <textarea id="report-preview" aria-label="Raportin esikatselu" readonly></textarea>
     <p class="note">Lähde: laitteen ilmoittamat Camera2-ominaisuudet. <strong>Ei saatavilla</strong> tarkoittaa, ettei laite tai rajapinta ilmoittanut arvoa; arvoa ei päätellä. Jos lisätieto vaatii luvan, käytä painiketta <strong>Salli kameratietojen luku</strong>.</p>
     <section class="section" aria-labelledby="device-heading">
       <div class="section-heading"><h2 id="device-heading">Laite</h2></div>
@@ -72,8 +75,10 @@
     const cameraCountEl = document.getElementById('camera-count');
     const networkEl = document.getElementById('network');
     const copyFallbackEl = document.getElementById('copy-fallback');
+    const reportPreviewEl = document.getElementById('report-preview');
     const plugin = window.Capacitor?.Plugins?.CameraDiagnostics;
     let latestDiagnostics = null;
+    let refreshSequence = 0;
     const text = (value) => value === null || value === undefined || value === '' ? NO_DATA : String(value);
     const number = (value, digits = 2) => typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('fi-FI', { maximumFractionDigits: digits }) : NO_DATA;
     const list = (value, formatter = text) => Array.isArray(value) && value.length ? value.map(formatter).join(', ') : NO_DATA;
@@ -103,6 +108,7 @@
     }
     function renderDiagnostics(data) {
       latestDiagnostics = data || null; copyButton.disabled = !data;
+      reportPreviewEl.value = data ? reportText(data) : '';
       permissionButton.hidden = !['permission_required', 'prompt', 'prompt_with_rationale'].includes(data?.status)
         && !['prompt', 'prompt_with_rationale'].includes(data?.permissionState);
       statusEl.dataset.tone = data?.status === 'ok' ? 'normal' : (data?.status === 'unavailable' ? 'error' : 'warning');
@@ -116,22 +122,23 @@
       if (!cameras.length) { const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = data?.message || NO_DATA; camerasEl.append(empty); return; }
       cameras.forEach((camera) => {
         const errors = camera.error ? ` (${camera.error})` : '';
+        const errorNote = camera.errorType === 'permission' ? 'Lupa puuttuu' : (camera.errorType === 'read' ? 'Lukuvirhe' : 'Ei virhettä');
         camerasEl.append(fieldsCard(`Kamera ${text(camera.id)}${errors}`, [
           ['Suunta', facingLabel(camera.facing)], ['Kameran tukitaso', text(camera.hardwareLevel)],
           ['Fyysinen sensorikoko', size(camera.physicalSensorSizeMm, ' mm')], ['Kennon pikselit', size(camera.pixelArray, ' px')],
           ['Polttovälit', list(camera.focalLengthsMm, (v) => `${number(v)} mm`)], ['Aukot', list(camera.apertures, (v) => `f/${number(v)}`)],
           ['Zoom-alue', range(camera.zoomRange, '×')], ['Tuetut videoresoluutiot', list(camera.videoResolutions, (v) => size(v, ' px'))],
-          ['Ilmoitetut FPS-alueet', ranges(camera.frameRateRanges)], ['Fyysisten kameroiden tunnukset', list(camera.physicalIds)]
+          ['Ilmoitetut FPS-alueet', ranges(camera.frameRateRanges)], ['Fyysisten kameroiden tunnukset', list(camera.physicalIds)], ['Puuttuvat kentät', list(camera.missingFields)], ['Virheluokka', errorNote]
         ], camera.status === 'unavailable' ? 'muted' : ''));
       });
     }
     function reportText(data) {
-      const lines = ['TJ-Laskuri NG – Camera2-diagnostiikka', `Tila: ${statusCopy(data)}`, `Lupa: ${text(data?.permissionState)}`, `Laite: ${text(data?.device?.manufacturer)} ${text(data?.device?.model)}`, `Android: ${text(data?.device?.androidVersion)} (API ${text(data?.device?.sdk)})`, 'Lähde: laitteen ilmoittamat ominaisuudet; ei live-kuvaa.'];
-      (data?.cameras || []).forEach((camera) => lines.push('', `Kamera ${text(camera.id)}:`, `  Suunta: ${facingLabel(camera.facing)}`, `  Kameran tukitaso: ${text(camera.hardwareLevel)}`, `  Sensorikoko: ${size(camera.physicalSensorSizeMm, ' mm')}`, `  Kennon pikselit: ${size(camera.pixelArray, ' px')}`, `  Polttovälit: ${list(camera.focalLengthsMm, (v) => `${number(v)} mm`)}`, `  Aukot: ${list(camera.apertures, (v) => `f/${number(v)}`)}`, `  Zoom: ${range(camera.zoomRange, '×')}`, `  Videoresoluutiot: ${list(camera.videoResolutions, (v) => size(v, ' px'))}`, `  FPS: ${ranges(camera.frameRateRanges)}`, `  Fyysisten kameroiden tunnukset: ${list(camera.physicalIds)}`));
+      const lines = ['TJ-Laskuri NG – Camera2-diagnostiikka', `Sovellusversio: ${text(data?.appVersionName)} (build ${text(data?.appVersionCode)})`, `Tila: ${statusCopy(data)}`, `Lupa: ${text(data?.permissionState)}`, `Laite: ${text(data?.device?.manufacturer)} ${text(data?.device?.model)}`, `Android: ${text(data?.device?.androidVersion)} (API ${text(data?.device?.sdk)})`, 'Lähde: laitteen ilmoittamat ominaisuudet; ei live-kuvaa.'];
+      (data?.cameras || []).forEach((camera) => lines.push('', `Kamera ${text(camera.id)}:`, `  Suunta: ${facingLabel(camera.facing)}`, `  Kameran tukitaso: ${text(camera.hardwareLevel)}`, `  Sensorikoko: ${size(camera.physicalSensorSizeMm, ' mm')}`, `  Kennon pikselit: ${size(camera.pixelArray, ' px')}`, `  Polttovälit: ${list(camera.focalLengthsMm, (v) => `${number(v)} mm`)}`, `  Aukot: ${list(camera.apertures, (v) => `f/${number(v)}`)}`, `  Zoom: ${range(camera.zoomRange, '×')}`, `  Videoresoluutiot: ${list(camera.videoResolutions, (v) => size(v, ' px'))}`, `  FPS: ${ranges(camera.frameRateRanges)}`, `  Fyysisten kameroiden tunnukset: ${list(camera.physicalIds)}`, `  Puuttuvat kentät: ${list(camera.missingFields)}`, `  Virheluokka: ${camera.errorType === 'permission' ? 'lupa puuttuu' : (camera.errorType === 'read' ? 'lukuvirhe' : 'ei virhettä')}`));
       return lines.join('\n');
     }
     async function copyReport() {
-      if (!latestDiagnostics) return; const report = reportText(latestDiagnostics);
+      if (!latestDiagnostics) return; const report = reportPreviewEl.value;
       try {
         if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(report);
         else throw new Error('clipboard unavailable');
@@ -143,10 +150,12 @@
     }
     async function refreshDiagnostics(explicit = false) {
       if (!plugin) { renderDiagnostics({ status: 'unavailable', permissionState: 'unknown', device: {}, cameras: [], cameraCount: 0, message: 'Camera2-diagnostiikka on saatavilla vain NG:n natiivissa Android-kuoressa.' }); return; }
+      const sequence = ++refreshSequence;
+      latestDiagnostics = null; copyButton.disabled = true; reportPreviewEl.value = ''; copyFallbackEl.value = ''; copyFallbackEl.hidden = true; copyStatusEl.hidden = true;
       refreshButton.disabled = true; statusEl.textContent = explicit ? 'Kameratietoja päivitetään…' : 'Kameradiagnoosi käynnistyy…';
-      try { renderDiagnostics(await plugin[explicit ? 'refresh' : 'getDiagnostics']()); }
-      catch (error) { renderDiagnostics({ status: 'unavailable', permissionState: 'unknown', device: {}, cameras: [], cameraCount: 0, message: 'Kameratietoja ei voitu lukea tässä ympäristössä.' }); }
-      finally { refreshButton.disabled = false; }
+      try { const result = await plugin[explicit ? 'refresh' : 'getDiagnostics'](); if (sequence === refreshSequence) renderDiagnostics(result); }
+      catch (error) { if (sequence === refreshSequence) renderDiagnostics({ status: 'unavailable', permissionState: 'unknown', device: {}, cameras: [], cameraCount: 0, message: 'Kameratietoja ei voitu lukea tässä ympäristössä.' }); }
+      finally { if (sequence === refreshSequence) refreshButton.disabled = false; }
     }
     async function requestPermission() {
       if (!plugin?.requestPermission) return;
@@ -161,6 +170,7 @@
     copyButton.addEventListener('click', copyReport);
     const renderNetwork = () => { networkEl.textContent = navigator.onLine ? 'Offline-kuori: yhteystila saatavilla.' : 'Offline-kuori: laite on offline-tilassa.'; };
     addEventListener('online', renderNetwork); addEventListener('offline', renderNetwork); renderNetwork();
+    addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshDiagnostics(true); });
 
     function facingLabel(value) {
       if (value === 'front') return 'Etu';
