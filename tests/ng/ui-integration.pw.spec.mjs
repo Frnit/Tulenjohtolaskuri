@@ -29,6 +29,14 @@ test('@ng14 UI alpha preserves settings, supports landscape handedness and Andro
   await expect(page.locator('dialog')).toBeHidden();
   await page.reload();
   await expect(page.locator('body')).toHaveClass(/left/);
+  for (const size of [[320, 568], [568, 320], [735, 286]]) {
+    await page.setViewportSize({width: size[0], height: size[1]});
+    const nav = await page.locator('nav').boundingBox();
+    expect(nav.x).toBeGreaterThanOrEqual(0);
+    expect(nav.y).toBeGreaterThanOrEqual(0);
+    expect(nav.x + nav.width).toBeLessThanOrEqual(size[0] + 1);
+    expect(nav.y + nav.height).toBeLessThanOrEqual(size[1] + 1);
+  }
   await page.getByRole('button', {name: 'Valikko'}).click();
   await page.getByRole('button', {name: 'Asetukset'}).click();
   await page.getByRole('button', {name: 'Palauta oletukset'}).click();

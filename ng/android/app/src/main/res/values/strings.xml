@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">TJ-Laskuri NG shell</string>
-    <string name="title_activity_main">TJ-Laskuri NG shell</string>
+    <string name="app_name">TJ-L NG</string>
+    <string name="title_activity_main">TJ-L NG</string>
     <string name="package_name">fi.frnit.tulenjohtolaskuri.ng</string>
     <string name="custom_url_scheme">fi.frnit.tulenjohtolaskuri.ng</string>
 </resources>
