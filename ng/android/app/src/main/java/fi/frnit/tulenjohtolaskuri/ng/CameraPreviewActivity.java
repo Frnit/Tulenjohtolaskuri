@@ -7,9 +7,12 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.GestureDetector;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewConfiguration;
@@ -25,6 +28,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.Camera;
 import androidx.camera.core.CameraState;
+import androidx.camera.core.CameraControl;
+import androidx.camera.core.FocusMeteringAction;
+import androidx.camera.core.FocusMeteringResult;
+import androidx.camera.core.MeteringPointFactory;
+import androidx.camera.core.ZoomState;
 import androidx.camera.core.Preview;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.view.PreviewView;
@@ -38,6 +46,7 @@ import androidx.lifecycle.Observer;
 import com.google.common.util.concurrent.ListenableFuture;
 
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 
 public class CameraPreviewActivity extends AppCompatActivity {
     private PreviewView previewView;
@@ -46,6 +55,7 @@ public class CameraPreviewActivity extends AppCompatActivity {
     private ProcessCameraProvider cameraProvider;
     private Preview boundPreview;
     private Camera boundCamera;
+    private CameraControl cameraControl;
     private Observer<CameraState> cameraStateObserver;
     private long lifecycleGeneration;
     private boolean active;
@@ -57,6 +67,8 @@ public class CameraPreviewActivity extends AppCompatActivity {
     private boolean labelsVisible = true;
     private SharedPreferences overlayPrefs;
     private final java.util.List<TextView> labels = new java.util.ArrayList<>();
+    private TextView zoomIndicator;
+    private long feedbackGeneration;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -77,7 +89,8 @@ public class CameraPreviewActivity extends AppCompatActivity {
         root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
 
         statusView = new TextView(this);
-        statusView.setTextColor(Color.LTGRAY);
+        statusView.setTextColor(Color.WHITE);
+        statusView.setBackgroundColor(0xD9152928);
         statusView.setVisibility(View.GONE);
         statusView.setPadding(0, dp(10), 0, dp(10));
         FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
@@ -87,18 +100,19 @@ public class CameraPreviewActivity extends AppCompatActivity {
         LinearLayout controls = new LinearLayout(this);
         bottomControls = controls;
         controls.setOrientation(LinearLayout.HORIZONTAL);
-        retryButton = new Button(this);
-        retryButton.setText("Yritä uudelleen");
+        retryButton = compact("Yritä uudelleen");
         retryButton.setVisibility(View.GONE);
         retryButton.setOnClickListener(view -> bindPreview());
         retryButton.setMinHeight(dp(48));
-        controls.addView(retryButton, new LinearLayout.LayoutParams(0, -2, 1));
-        Button close = new Button(this);
-        close.setText("Sulje kamera");
+        controls.addView(retryButton, new LinearLayout.LayoutParams(-2, -2));
+        Button close = compact("Sulje kamera");
         close.setOnClickListener(view -> finish());
         close.setMinHeight(dp(48));
-        controls.addView(close, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        controls.addView(close, new LinearLayout.LayoutParams(-2, -2));
+        controls.setBackgroundColor(0xD9152928);
+        FrameLayout.LayoutParams controlsParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        controlsParams.setMargins(0, 0, dp(8), dp(8));
+        root.addView(controls, controlsParams);
         setContentView(root);
         statusView.setVisibility(View.GONE);
         retryButton.setVisibility(View.GONE);
@@ -124,23 +138,102 @@ public class CameraPreviewActivity extends AppCompatActivity {
         FrameLayout.LayoutParams menuParams = new FrameLayout.LayoutParams(dp(54), dp(48), left ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.END | Gravity.CENTER_VERTICAL);
         overlay.addView(edgeButton, menuParams);
         edgeButton.setOnClickListener(v -> showEdgeMenu(ring));
-        overlay.setOnClickListener(v -> { });
-        final float slop = ViewConfiguration.get(this).getScaledTouchSlop();
+        zoomIndicator = compact("1,0×");
+        zoomIndicator.setVisibility(View.GONE);
+        FrameLayout.LayoutParams zoomParams = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        overlay.addView(zoomIndicator, zoomParams);
+        final boolean[] multiTouch = {false};
+        final boolean[] doubleTap = {false};
+        final GestureDetector gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent event) { return true; }
+            @Override public boolean onSingleTapConfirmed(MotionEvent event) { if (!multiTouch[0]) focusAt(event.getX(), event.getY()); return true; }
+            @Override public void onLongPress(MotionEvent event) { if (!multiTouch[0] && !doubleTap[0]) addLabel(null, event.getX(), event.getY()); }
+            @Override public boolean onDoubleTap(MotionEvent event) { if (!multiTouch[0]) { doubleTap[0] = true; resetZoom(); } return true; }
+        });
+        final ScaleGestureDetector scaleDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScaleBegin(ScaleGestureDetector detector) { multiTouch[0] = true; return cameraControl != null; }
+            @Override public boolean onScale(ScaleGestureDetector detector) { zoomBy(detector.getScaleFactor()); return true; }
+        });
+        scaleDetector.setQuickScaleEnabled(false);
+        overlay.setMotionEventSplittingEnabled(false);
         overlay.setOnTouchListener(new View.OnTouchListener() {
-            float downX, downY;
             public boolean onTouch(View view, MotionEvent event) {
-                if (event.getAction() == MotionEvent.ACTION_DOWN) { downX = event.getX(); downY = event.getY(); return true; }
-                if (event.getAction() == MotionEvent.ACTION_UP) {
-                    if (controlsHidden) { restoreControls(); return true; }
-                    if (Math.hypot(event.getX()-downX, event.getY()-downY) <= slop) { addLabel(null, event.getX(), event.getY()); view.performClick(); }
-                    return true;
+                if (controlsHidden) { if (event.getAction() == MotionEvent.ACTION_UP) restoreControls(); return true; }
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) { multiTouch[0] = false; doubleTap[0] = false; }
+                if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+                    multiTouch[0] = true;
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    gestureDetector.onTouchEvent(cancel);
+                    cancel.recycle();
                 }
+                scaleDetector.onTouchEvent(event);
+                if (!multiTouch[0] && event.getPointerCount() < 2 && event.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN) gestureDetector.onTouchEvent(event);
                 return true;
             }
         });
     }
-    private void hideControls() { controlsHidden = true; edgeButton.setVisibility(View.GONE); ringView.setVisibility(View.GONE); bottomControls.setVisibility(View.GONE); for(TextView label:labels) label.setVisibility(View.GONE); }
+    private void hideControls() { controlsHidden = true; edgeButton.setVisibility(View.GONE); ringView.setVisibility(View.GONE); bottomControls.setVisibility(View.GONE); zoomIndicator.setVisibility(View.GONE); for(TextView label:labels) label.setVisibility(View.GONE); }
     private void restoreControls() { controlsHidden = false; edgeButton.setVisibility(View.VISIBLE); ringView.setVisibility(View.VISIBLE); bottomControls.setVisibility(View.VISIBLE); for(TextView label:labels) label.setVisibility(labelsVisible?View.VISIBLE:View.GONE); }
+
+    private void focusAt(float x, float y) {
+        if (cameraControl == null || x < 0 || y < 0 || x > previewView.getWidth() || y > previewView.getHeight()) return;
+        MeteringPointFactory factory = previewView.getMeteringPointFactory();
+        android.graphics.PointF point = new android.graphics.PointF(x, y);
+        try {
+            FocusMeteringAction action = new FocusMeteringAction.Builder(factory.createPoint(point.x, point.y)).setAutoCancelDuration(3, TimeUnit.SECONDS).build();
+            if (boundCamera == null || !boundCamera.getCameraInfo().isFocusMeteringSupported(action)) { showFeedback("Tarkennus ei ole käytettävissä"); return; }
+            final long generation = lifecycleGeneration;
+            ListenableFuture<FocusMeteringResult> future = cameraControl.startFocusAndMetering(action);
+            future.addListener(() -> { if (!active || generation != lifecycleGeneration) return; try { showFeedback(future.get().isFocusSuccessful() ? "Tarkennus valmis" : "Tarkennus epäonnistui"); } catch (Exception ignored) { showFeedback("Tarkennus epäonnistui"); } }, ContextCompat.getMainExecutor(this));
+            showFeedback("Tarkennetaan…");
+        } catch (RuntimeException exception) {
+            showFeedback("Tarkennus ei ole käytettävissä");
+        }
+    }
+
+    private void zoomBy(float scaleFactor) {
+        if (cameraControl == null) return;
+        ZoomState state = boundCamera == null ? null : boundCamera.getCameraInfo().getZoomState().getValue();
+        if (state == null) return;
+        float target = CameraGestureMath.clampZoom(state.getZoomRatio(), scaleFactor, state.getMinZoomRatio(), state.getMaxZoomRatio());
+        applyZoom(target);
+    }
+
+    private void resetZoom() {
+        if (cameraControl == null) return;
+        applyZoom(1f);
+    }
+
+    private void applyZoom(float target) {
+        final long generation = lifecycleGeneration;
+        cameraControl.setZoomRatio(target).addListener(() -> {
+            if (!active || generation != lifecycleGeneration || boundCamera == null) return;
+            ZoomState state = boundCamera.getCameraInfo().getZoomState().getValue();
+            if (state != null) showZoom(state.getZoomRatio());
+        }, ContextCompat.getMainExecutor(this));
+    }
+
+    private void showZoom(float ratio) {
+        if (controlsHidden) return;
+        zoomIndicator.setText(String.format(java.util.Locale.US, "%.1f×", ratio).replace('.', ','));
+        zoomIndicator.setVisibility(View.VISIBLE);
+        zoomIndicator.removeCallbacks(hideZoomRunnable);
+        zoomIndicator.postDelayed(hideZoomRunnable, 1200);
+    }
+
+    private final Runnable hideZoomRunnable = () -> { if (zoomIndicator != null) zoomIndicator.setVisibility(View.GONE); };
+
+    private void showFeedback(String message) {
+        if (!active || controlsHidden) return;
+        feedbackGeneration = lifecycleGeneration;
+        statusView.setText(message);
+        statusView.setVisibility(View.VISIBLE);
+        statusView.removeCallbacks(hideFeedbackRunnable);
+        statusView.postDelayed(hideFeedbackRunnable, 900);
+    }
+
+    private final Runnable hideFeedbackRunnable = () -> { if (statusView != null && active && feedbackGeneration == lifecycleGeneration) statusView.setVisibility(View.GONE); };
 
     private void showEdgeMenu(RingView ring) {
         String[] options = {"Huone", "Renkaan tyyli", "Laput", "Piilota"};
@@ -176,7 +269,7 @@ public class CameraPreviewActivity extends AppCompatActivity {
         return color == Color.CYAN ? "syaani" : color == Color.YELLOW ? "keltainen" : "valkoinen";
     }
 
-    private Button compact(String text) { Button b=new Button(this); b.setText(text); b.setTextSize(10); b.setMinHeight(dp(44)); b.setMinWidth(dp(44)); return b; }
+    private Button compact(String text) { Button b=new Button(this); b.setText(text); b.setTextColor(Color.WHITE); b.setPadding(dp(10),0,dp(10),0); GradientDrawable background=new GradientDrawable(); background.setColor(0xD9152928); background.setCornerRadius(dp(14)); background.setStroke(dp(1),0xFF9CF4C7); b.setBackground(background); b.setTextSize(13); b.setMinHeight(dp(44)); b.setMinWidth(dp(44)); return b; }
     private void addLabel(TextView existing, float x, float y) {
         EditText input = new EditText(this);
         input.setHint("Esim. Ovi");
@@ -201,7 +294,12 @@ public class CameraPreviewActivity extends AppCompatActivity {
         TextView label = existing == null ? new TextView(this) : existing;
         label.setText(text);
         label.setTextColor(Color.WHITE);
-        label.setBackgroundColor(0xB0000000);
+        label.setTextSize(15);
+        GradientDrawable labelBackground = new GradientDrawable();
+        labelBackground.setColor(0xD9152928);
+        labelBackground.setCornerRadius(dp(12));
+        labelBackground.setStroke(dp(1), 0xFF9CF4C7);
+        label.setBackground(labelBackground);
         label.setPadding(dp(8), dp(4), dp(8), dp(4));
         label.setVisibility(labelsVisible ? View.VISIBLE : View.GONE);
         if (existing == null) {
@@ -292,6 +390,7 @@ public class CameraPreviewActivity extends AppCompatActivity {
                 cameraProvider = provider;
                 boundPreview = preview;
                 boundCamera = camera;
+                cameraControl = camera.getCameraControl();
                 cameraStateObserver = state -> {
                     if (!active || generation != lifecycleGeneration) return;
                     if (state.getType() == CameraState.Type.OPEN) {
@@ -319,9 +418,13 @@ public class CameraPreviewActivity extends AppCompatActivity {
             boundPreview = null;
         }
         boundCamera = null;
+        cameraControl = null;
     }
 
     private void showError(String message) {
+        statusView.removeCallbacks(hideFeedbackRunnable);
+        zoomIndicator.removeCallbacks(hideZoomRunnable);
+        zoomIndicator.setVisibility(View.GONE);
         statusView.setText(message);
         statusView.setVisibility(View.VISIBLE);
         retryButton.setVisibility(View.VISIBLE);

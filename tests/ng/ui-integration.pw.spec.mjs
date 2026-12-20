@@ -3,7 +3,7 @@ import {test, expect} from '@playwright/test';
 test('@ng14 UI alpha remains offline and labels camera as unavailable', async ({page}) => {
   await page.goto('/ng/www/index.html');
   await page.context().setOffline(true);
-  await expect(page.locator('header')).toContainText('1.4 alpha6');
+  await expect(page.locator('header')).toContainText('1.4 alpha8');
   await expect(page.locator('nav button').first()).not.toBeDisabled();
   await page.getByRole('button', {name: 'Valikko'}).click();
   await expect(page.locator('dialog')).toBeVisible();
@@ -43,11 +43,11 @@ test('@ng14 UI alpha preserves settings, supports landscape handedness and Andro
   await expect(page.locator('body')).not.toHaveClass(/left/);
 });
 
-test('@ng14 alpha6 opens CameraX explicitly and reaches Camera2 diagnostics from Laite', async ({page}) => {
+test('@ng14 alpha8 opens CameraX explicitly and reaches Camera2 diagnostics from Laite', async ({page}) => {
   await page.addInitScript(() => {
     let requests = 0;
     let opens = 0;
-    const data = {status: 'partial', permissionState: 'prompt', appVersionName: '1.4.0-alpha.6', appVersionCode: 9,
+    const data = {status: 'partial', permissionState: 'prompt', appVersionName: '1.4.0-alpha.8', appVersionCode: 11,
       device: {manufacturer: 'TESTI', model: 'NG', androidVersion: '15', sdk: 35}, cameraCount: 1,
       cameras: [{id: '0', status: 'reported', facing: 'back', hardwareLevel: 'limited', missingFields: [], physicalIds: []}]};
     window.__permissionRequests = () => requests;
@@ -68,6 +68,10 @@ test('@ng14 alpha6 opens CameraX explicitly and reaches Camera2 diagnostics from
   await page.getByRole('button', {name: 'Avaa kamera'}).click();
   expect(await page.evaluate(() => window.__cameraOpens())).toBe(2);
   await page.getByRole('button', {name: 'Laite'}).click();
+  await expect(page.locator('section')).toContainText('ARCore ja syvyystuki tarkistetaan Huone-tilassa');
+  await expect(page.locator('section')).toContainText('Nipistä tai levitä kahta sormea');
+  await expect(page.locator('section')).toContainText('Valitse AR → Huone');
+  await expect(page.locator('section')).toContainText('Pinnat näyttää tunnistettujen pintojen rajat');
   await page.getByRole('dialog').getByRole('button', {name: 'Näyttötila'}).click();
   expect(await page.evaluate(() => window.__cameraOpens())).toBe(3);
   await page.getByRole('button', {name: 'Sulje'}).click();
@@ -82,7 +86,7 @@ test('@ng14 alpha6 opens CameraX explicitly and reaches Camera2 diagnostics from
   await page.getByRole('button', {name: 'Kameradiagnostiikka'}).click();
   await page.waitForURL(/diagnostics\.html$/);
   await expect(page.locator('h1')).toContainText('Camera2-diagnostiikka');
-  await expect(page.locator('#report-preview')).toHaveValue(/1.4.0-alpha.6/);
+  await expect(page.locator('#report-preview')).toHaveValue(/1.4.0-alpha.8/);
   await expect(page.locator('#permission')).toBeVisible();
   expect(await page.evaluate(() => window.__permissionRequests())).toBe(0);
   await page.getByRole('button', {name: 'Salli kameratietojen luku'}).click();
