@@ -1,7 +1,7 @@
 <!doctype html><html lang="fi"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111d1b">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>TJ-L NG · 1.4 alpha9</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>TJ-L NG · 1.4 alpha10</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111d1b;color:white;font:16px/1.45 system-ui;overflow:hidden;--mint:#9cf4c7;--glass:#0b1718e8;--panel:#132221;--line:#ffffff26;--muted:#bad0c9;--ink:white}
 canvas,main{position:fixed;inset:0;width:100%;height:100%}main{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(#09171873,transparent 25%,transparent 70%,#071717a1)}
@@ -72,7 +72,7 @@ nav a:focus-visible{outline:3px solid #ffbd67}
 nav button:first-child small{white-space:nowrap;font-size:10px}
 </style>
 <canvas aria-hidden="true"></canvas>
-<main><header><b>TJ-L <span>NG</span> <i>1.4 alpha9</i></b><small>MALLIKUVA · OFFLINE</small></header>
+<main><header><b>TJ-L <span>NG</span> <i>1.4 alpha10</i></b><small>MALLIKUVA · OFFLINE</small></header>
 <nav aria-label="Päävalikko">
 <button id="camera" aria-label="Avaa kamera"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Kamera<small>Esikatselu</small></button>
 <button data-page="Näyttö"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Näyttö</button>
@@ -85,7 +85,7 @@ nav button:first-child small{white-space:nowrap;font-size:10px}
 <label>Teema<select id="theme"><option value="dark">Tumma</option><option value="light">Vaalea</option><option value="contrast">Suuri kontrasti</option></select></label>
 <label>Tekstikoko<select id="font"><option value="16">Normaali</option><option value="18">Suurempi</option><option value="20">Suuri</option></select></label>
 <button id="full" hidden>Koko näyttö</button><p id="saveMsg" role="status"></p></template>
-<template id="Laite"><button id="open-camera-preview">Näyttötila</button><button id="open-camera-diagnostics">Kameradiagnostiikka</button><footer>Näkymä<span id="orientation"></span></footer><footer>Näyttöala<span id="size"></span></footer><footer>Kamera<span>CameraX-esikatselu · AR-elementit kameranäkymässä</span></footer><footer>Sensorit<span>ARCore ja syvyystuki tarkistetaan Huone-tilassa</span></footer><p><strong>Käyttöohje</strong><br>Nipistä tai levitä kahta sormea muuttaaksesi zoomausta. Kaksoisnapautus palauttaa takakameran 1×-näkymään. Yksi napautus tarkentaa. Pitkä painallus lisää ruudulle nimilapun. Vedä lappua siirtääksesi sitä ja napauta olemassa olevaa lappua muokataksesi tai poistaaksesi sen. Valitse AR → Huone. Kaikki on oletustila. Valitse Seinä, jos haluat rajata pystypintoihin. Pinnat näyttää tunnistettujen pintojen rajat. Napauta pintaa kiinnittääksesi nimilapun tämän istunnon ajaksi. Palaa tänne ja avaa Kameradiagnostiikka, jos haluat kopioitavan yhteensopivuus- ja virheraportin.</p></template>
+<template id="Laite"><button id="open-camera-preview">Näyttötila</button><button id="open-camera-diagnostics">Kameradiagnostiikka</button><footer>Näkymä<span id="orientation"></span></footer><footer>Näyttöala<span id="size"></span></footer><footer>Kamera<span>CameraX-esikatselu · etäisyysmittaus ja AR-elementit</span></footer><footer>Sensorit<span>ARCorea tarvitaan vain Huone-tilaan</span></footer><p><strong>Oven etäisyysmittaus</strong><br>Avaa Näyttötila ja valitse Mittaa ovi. Syötä oven tunnettu korkeus senttimetreinä. Palauta zoomaus 1×:ään, pidä puhelin pystysuorassa ja kohtisuoraan oveen nähden niin, että koko ovi näkyy. Pysäytä yksi kuva ja napauta ensin oven yläreunaa, sitten alareunaa samalta pystylinjalta. Sovellus näyttää optisen etäisyysarvion metreinä. Vertaa tulosta mittanauhaan linssistä oveen. Kuvaa ei tallenneta.<br><br>Nipistä tai levitä kahta sormea zoomataksesi. Kaksoisnapautus palauttaa 1×-näkymän. Näyttötilan nimilaput ja AR → Huone ovat edelleen käytettävissä erilliseen kokeiluun. Avaa Kameradiagnostiikka, jos haluat kopioitavan yhteensopivuus- ja virheraportin.</p></template>
 <template id="Sijoittelu"><p>Valikon ja paneelien puoli vaakatilassa</p>
 <div id="side" role="group" aria-label="Puoli"><button id="left">Vasen</button><button id="right">Oikea</button></div>
 <p>Pystyasennossa valikko on aina alhaalla. Valinnat säilyvät, kun käännät puhelinta.</p></template>
@@ -93,7 +93,7 @@ nav button:first-child small{white-space:nowrap;font-size:10px}
 <template id="Diagnostiikka"><p>Paikallinen käyttöliittymätesti</p><pre id="summary"></pre><button id="selectReport">Valitse raportin teksti</button>
 <p>Vieritä päävalikkoa ja käännä näyttö. Avaa valikko uudelleen. Ensimmäisenä pitäisi näkyä Sijoittelu.</p></template>
 <template id="Tietosuoja"><p>Tämä alpha avaa CameraX-kameran esikatselun vain painikkeesta. Sovellus ei tallenna eikä lähetä kamerakuvaa.</p><p>Näyttötilan nimilappu lisätään pitkällä painalluksella, sitä voi siirtää vetämällä ja olemassa olevaa lappua napauttamalla voi muokata tai poistaa sen. Huonetila käyttää valinnaista Google Play -palveluiden ARCorea paikalliseen pintaan kiinnittämiseen, eikä käytä pilviankkureita, sijaintia tai lähetystä. Huonetilan laput ovat tämän istunnon paikallisia merkintöjä.</p><p>Camera2-diagnostiikka lukee vain metadataa.</p></template>
-<template id="Tietoja"><p>TJ-L NG · 1.4.0-alpha.9 · build 12</p><p>Näyttötila käyttää CameraX-kuvaa ja ruudulle kiinnittyviä nimilappuja. Huone-tilassa Kaikki on oletustila, Seinä rajaa pystypintoihin ja Pinnat näyttää tunnistettujen pintojen rajat. Napauta pintaa kiinnittääksesi nimilapun tämän istunnon ajaksi. Jos ARCore ei ole käytettävissä, sovellus palaa näyttötilaan. Syvyystuki näytetään laitetietona, eikä se ole Huone-tilan käytön ehto.</p></template>
+<template id="Tietoja"><p>TJ-L NG · 1.4.0-alpha.10 · build 13</p><p>Alpha.10:n pääkokeilu on etäisyys tunnetun korkuisen oven etureunaan. Syötä korkeus, käytä 1×-näkymää, pidä kamera kohtisuorassa ja merkitse pysäytetystä kuvasta oven ylä- ja alareuna. Tulos on optinen arvio, joka pitää verrata mittanauhaan. ARCorea tai pintaan ankkurointia ei tarvita tähän mittaukseen. Sovellus ei tallenna kuvaa.</p><p>Näyttötilan nimilaput ja Huone-tilan AR-kokeilu säilyvät erillisinä toimintoina.</p></template>
 <script>
 const q=s=>document.querySelector(s),canvas=q('canvas'),ctx=canvas.getContext('2d'),dlg=q('dialog'),panel=q('section'),land=matchMedia('(orientation:landscape)');
 function draw(){
@@ -181,7 +181,7 @@ function openPage(name,back=false){
  }
  if(name==='Laite'){q('#orientation').textContent=land.matches?'Vaaka':'Pysty';q('#size').textContent=innerWidth+' × '+innerHeight+' px'}
  if(name==='Diagnostiikka'){
-  q('#summary').textContent=['TJ-L NG 1.4.0-alpha.9 / build 12','Offline · '+(native?'Android':'Selain')+' · mallikuva',
+  q('#summary').textContent=['TJ-L NG 1.4.0-alpha.10 / build 13','Offline · '+(native?'Android':'Selain')+' · mallikuva',
    'Näkymä '+innerWidth+' × '+innerHeight+' px','Valikko '+(prefs.left?'vasen':'oikea'),
    'Teksti '+prefs.font+' px','Käännöksiä '+turns,result,'Tallennus · '+storage,'Virheet · '+issue].join('\n');
   q('#selectReport').onclick=()=>{const r=document.createRange();r.selectNodeContents(q('#summary'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r)};
